@@ -10,10 +10,16 @@ async function linkUrl(page: Page, rel: string): Promise<string> {
   return new URL(href ?? '', page.url()).toString()
 }
 
-test('タブの題名が今の名前で、manifest とアイコンがビルドした物から読める', async ({ page }) => {
+test('タブの題名とホーム画面の名前が本人の選んだ名前で、manifest とアイコンがビルドした物から読める', async ({
+  page,
+}) => {
   await page.goto('./')
-  await expect(page).toHaveTitle(/^required-income/)
-  await expect(page).not.toHaveTitle(/逆算/)
+  // 題名とホーム画面の名前は本人が選んだ（W40。2026-11-29）
+  await expect(page).toHaveTitle('ライフプラン逆算シミュレーター')
+  await expect(page.locator('head meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+    'content',
+    'ライフプラン',
+  )
 
   // manifest：JSON として読め、名前・開き方・アイコンがある
   const manifestUrl = await linkUrl(page, 'manifest')
@@ -26,8 +32,8 @@ test('タブの題名が今の名前で、manifest とアイコンがビルド�
     start_url: string
     icons: { src: string; sizes: string }[]
   }
-  expect(manifest.name).toBe('required-income')
-  expect(manifest.short_name.length).toBeGreaterThan(0)
+  expect(manifest.name).toBe('ライフプラン逆算シミュレーター')
+  expect(manifest.short_name).toBe('ライフプラン')
   expect(manifest.display).toBe('standalone')
   expect(manifest.icons.map((icon) => icon.sizes)).toEqual(
     expect.arrayContaining(['192x192', '512x512']),
