@@ -268,6 +268,20 @@ button {
   font-weight: 700;
 }
 
+/* 不具合や気づいたことの知らせ先（T29）。添える字の調子で、ページのいちばん下に 1 行。リンクだけ墨の下線 */
+.home__contact {
+  font-size: var(--size-small);
+  color: var(--ink-soft);
+  word-break: auto-phrase;
+}
+
+.home__contact a {
+  /* 押す言葉は割らない（入りきらないときはリンクごと次の行へ。字は 14 字ほどで、幅 320px でも 1 行に入る） */
+  white-space: nowrap;
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
 .home__notices {
   display: grid;
   gap: var(--gap-row);

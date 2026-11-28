@@ -16,6 +16,7 @@ import { stairsTitle } from './nextStepText'
 import { ownerNames } from '../shared/goalNames'
 import { StairsChart } from '../shared/StairsChart'
 import { StartOwnButton, StorageProblemAlert } from '../shared/StartOwn'
+import { ContactLine } from './ContactLine'
 import { GoalList } from './GoalList'
 import { goalSummaries } from './goalSummary'
 import { homeStart } from './homeStart'
@@ -127,7 +128,13 @@ export function HomePage({ session, result, onStartOwn }: Props) {
         </p>
       )}
 
-      {start !== null ? null : <GoalList goals={goals} />}
+      {/* 入力の途中と目標がまだ無いあいだは、今やること 1 つだけにする（D49）。一覧と知らせ先は出さない */}
+      {start !== null ? null : (
+        <>
+          <GoalList goals={goals} />
+          <ContactLine />
+        </>
+      )}
     </div>
   )
 }

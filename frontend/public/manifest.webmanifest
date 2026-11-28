@@ -1,0 +1,16 @@
+{
+  "name": "required-income",
+  "short_name": "要る年収",
+  "description": "やりたいことを全部やるには、年収がいくら要るかを年ごとに出します",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#edf1f1",
+  "theme_color": "#edf1f1",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

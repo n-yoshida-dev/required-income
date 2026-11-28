@@ -1,0 +1,4 @@
+{
+  "$comment": "画面から外へ出るリンクの行き先。issuesUrl は、使う人が不具合や気づいたことを知らせる受け口（公開の側のリポジトリの Issues）。",
+  "issuesUrl": "https://github.com/n-yoshida-dev/required-income/issues"
+}
