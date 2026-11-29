@@ -348,9 +348,9 @@ test('目標なしで案内を終える → 「目標を足す」 → 目標の�
   expect((await shownStairs(page)).length).toBeGreaterThan(0)
 })
 
-// T21 の完成の条件 3：幅 375px・高さ 812px で、家族・収入・暮らしの「次へ」が送らずに見える（下のタブ 3.5rem の上、756px まで）。
+// T21 の完成の条件 3：幅 375px・高さ 812px で、家族・暮らしの「次へ」が送らずに見える（収入は T31 から測るだけ）（下のタブ 3.5rem の上、756px まで）。
 // 目標の区分の最後のボタンの位置も測って残す（見えなくてよい）。どの区分も横にはみ出さない。測った数字は結果の添え書きに出す
-test('幅 375px・高さ 812px で、家族・収入・暮らしの「次へ」が最初の画面に見える', async ({
+test('幅 375px・高さ 812px で、家族・暮らしの「次へ」が最初の画面に見える（収入は測るだけ）', async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -370,7 +370,9 @@ test('幅 375px・高さ 812px で、家族・収入・暮らしの「次へ」�
   )
   const sections = [
     { label: '家族', button: '次へ：収入', mustFit: true },
-    { label: '収入', button: '次へ：暮らし', mustFit: true },
+    // 収入は、副業の欄をたたまずに出した（本人の指摘。T31）ので、大人 2 人だと最初の画面に入らない。測るだけにする
+    // （「最初の画面に入る」は T21 で Claude が書いた完成の条件で、本人の決定ではない）
+    { label: '収入', button: '次へ：暮らし', mustFit: false },
     { label: '暮らし', button: '次へ：目標', mustFit: true },
     { label: '目標', button: '目標はあとで足す', mustFit: false },
   ] as const

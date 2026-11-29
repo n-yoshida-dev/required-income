@@ -549,11 +549,16 @@ describe('4 つの区分と案内（T21）', () => {
     if (fold === null) throw new Error('畳みが無い')
     fireEvent.click(fold.querySelector('summary') as Element)
     expect(fold.open).toBe(true)
+    // 畳みの中の欄も、見本のあいだは打てない（畳みの中は年収が毎年上がる割合など。副業は畳みの外。T31）
     expect(
       within(fold)
-        .getByLabelText(/^副業の所得/)
+        .getByLabelText(/^年収が毎年上がる割合/)
         .matches(':disabled'),
     ).toBe(true)
+    // 副業の欄は畳みの外に出ている
+    const side = screen.getAllByLabelText(/^副業の所得/)[0]
+    if (side === undefined) throw new Error('副業の欄が無い')
+    expect(fold.contains(side)).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: '次へ：暮らし' }))
     expect(window.location.hash).toBe('#/plan/living')
     fireEvent.click(screen.getByRole('button', { name: '次へ：目標' }))

@@ -172,12 +172,13 @@ export function ReviewControls({ base, draft, onChange }: Props) {
       )}
 
       <section className="review__section" aria-labelledby="review-assumptions">
-        <h2 id="review-assumptions">前提</h2>
+        {/* 「計画」の暮らしの区分と同じ言葉にする（T31） */}
+        <h2 id="review-assumptions">計算に使う割合</h2>
         <div className="review__row">
-          <span className="review__label">積立の利回り</span>
+          <span className="review__label">NISA で増える割合</span>
           <Knob
             className="knob knob--amount"
-            label="積立の利回り"
+            label="NISA で増える割合"
             words={['下げる', '上げる']}
             glyphs={['−', '+']}
             view={returnRateView(draft.assumptions.investmentReturnRate)}

@@ -1,6 +1,6 @@
 /**
- * 「計画」の収入の区分（SPEC §4.2。T21）：大人ごとに 働き方・年収（自営業は所得）。
- * 畳み「この先の収入・副業・退職」に 毎年の上がり方・見込み（「この年からこの年収」）・副業の所得・退職の年齢。
+ * 「計画」の収入の区分（SPEC §4.2。T21）：大人ごとに 働き方・年収（自営業は所得）・副業の所得。
+ * 畳み「詳しく入れる」に 年収が毎年上がる割合・見込み（「この年からこの年収」）・退職の年齢（T31）。
  *
  * 大人の小見出しは「本人」「パートナー」。ここには「外す」を置かない（外すのは家族の区分だけ）。
  * 働いていない大人には、年収・上がり方・見込みの欄を出さない（入れても使われないため。値は残す）。
@@ -22,12 +22,7 @@ const WORK_STYLES: readonly { value: WorkStyle; label: string }[] = [
 ]
 
 /** 畳みの中に置く大人の項目（誤りがあれば畳みを開く） */
-const FOLDED_KEYS: readonly (keyof Adult)[] = [
-  'raiseRate',
-  'outlookSteps',
-  'sideMonthlyProfit',
-  'retirementAge',
-]
+const FOLDED_KEYS: readonly (keyof Adult)[] = ['raiseRate', 'outlookSteps', 'retirementAge']
 
 type Props = { editor: PlanEditor }
 
@@ -93,13 +88,23 @@ function AdultIncome({
           onChange={(annualIncome) => onChange('annualIncome', { ...adult, annualIncome })}
         />
       ) : null}
-      <Fold summary="この先の収入・副業・退職" forceOpen={foldHasIssue}>
+      {/* 副業はたたまずに出す（本人の指摘：隠すほどの欄ではない。2026-11-29） */}
+      <MoneyField
+        label="副業の所得"
+        perMonth
+        {...state('sideMonthlyProfit')}
+        value={adult.sideMonthlyProfit}
+        onChange={(sideMonthlyProfit) =>
+          onChange('sideMonthlyProfit', { ...adult, sideMonthlyProfit })
+        }
+      />
+      <Fold summary="詳しく入れる" forceOpen={foldHasIssue}>
         {working ? (
           <>
             <RateField
-              label="毎年の上がり方"
+              label="年収が毎年上がる割合"
               {...state('raiseRate')}
-              unit="%/年"
+              unit="%"
               value={adult.raiseRate}
               onChange={(raiseRate) => onChange('raiseRate', { ...adult, raiseRate })}
             />
@@ -110,15 +115,6 @@ function AdultIncome({
             />
           </>
         ) : null}
-        <MoneyField
-          label="副業の所得"
-          perMonth
-          {...state('sideMonthlyProfit')}
-          value={adult.sideMonthlyProfit}
-          onChange={(sideMonthlyProfit) =>
-            onChange('sideMonthlyProfit', { ...adult, sideMonthlyProfit })
-          }
-        />
         <IntegerField
           label="退職の年齢"
           {...state('retirementAge')}

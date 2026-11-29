@@ -142,7 +142,13 @@ function NumberField({
         inputMode={rule.inputMode}
         className="field__input field__input--number"
         value={text}
+        placeholder={touched ? undefined : formatForEdit(value, rule)}
         aria-invalid={error !== null || Boolean(issue)}
+        onFocus={() => {
+          // 既定値のままの欄は、押したら中を空にして打ち直せるようにする（既定値は薄い字で残す。打たずに離れたら下の onBlur で戻る）
+          // 読めない打ちかけ（"199" など）が残っているときは消さない（直してもらう物を消さない。「次へ」で止めて欄に戻したときも同じ）
+          if (!touched && error === null) setText('')
+        }}
         onChange={(event) => {
           const next = event.target.value
           setText(next)
@@ -293,7 +299,16 @@ export function YearMonthField({
         inputMode="numeric"
         className="field__input field__input--year"
         value={yearText}
+        placeholder={touched ? undefined : String(value.year)}
         aria-invalid={error !== null || Boolean(issue)}
+        onFocus={() => {
+          // 既定値のままの欄は、押したら中を空にして打ち直せるようにする（数値の欄と同じ）
+          if (!touched && error === null) setYearText('')
+        }}
+        onBlur={() => {
+          // 打たずに離れたら（読めている値のままなら）、今の年に戻して見せる
+          if (error === null) setYearText(String(value.year))
+        }}
         onChange={(event) => {
           const next = event.target.value
           setYearText(next)

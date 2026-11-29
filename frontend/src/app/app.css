@@ -1079,6 +1079,12 @@ button {
   color: var(--field-default-ink);
 }
 
+/* 既定値のままの欄を押すと中が空になり、既定値はこの字で残る（押す前と同じ色に見せる） */
+.field__input::placeholder {
+  color: var(--field-default-ink);
+  opacity: 1;
+}
+
 .field__unit {
   font-size: var(--size-mid);
   color: var(--ink-soft);
@@ -1269,7 +1275,7 @@ button {
   margin-top: var(--gap-row);
 }
 
-/* 畳み（「この先の収入・副業・退職」「前提を確かめる」）。開閉の印は目標カードと同じ。線・枠は足さない */
+/* 畳み（「詳しく入れる」「計算に使う割合（変えなくても大丈夫）」）。開閉の印は目標カードと同じ。線・枠は足さない */
 .fold__summary {
   display: flex;
   align-items: center;
