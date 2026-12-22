@@ -116,13 +116,15 @@ export function householdNisaBreaches(
 }
 
 /**
- * 大学資金・老後資金のカードの知らせ（NISA の上限・児童手当だけで届く・期限が過ぎた）を集める。
- * `fundOf` はカードの積立の答え（期限が過ぎていれば null）。オンのカードだけを見る
+ * 大学資金・老後資金のカードの知らせ（NISA の上限・児童手当だけで届く・使う月が近い・期限が過ぎた）を集める。
+ * `fundOf` はカードの積立の答え（期限が過ぎていれば null）。オンのカードだけを見る。
+ * 使う月まで `soonMonths` か月を切り、家計から足す額が残っていれば、使う月が近いことを知らせる（T39）
  */
 export function fundNotices(
   plan: Pick<LifePlan, 'goals' | 'children' | 'adults'>,
   fundOf: (goal: Goal) => FundPlan | null,
   limits: NisaLimits,
+  soonMonths: number,
 ): Notice[] {
   const notices: Notice[] = []
   for (const goal of plan.goals) {
@@ -131,6 +133,10 @@ export function fundNotices(
     if (fund === null) {
       notices.push({ kind: 'fundDeadlinePast', goalId: goal.id })
       continue
+    }
+    const monthsLeft = monthsBetween(fund.from, fund.useMonth)
+    if (monthsLeft < soonMonths && fund.householdMonthly > 0) {
+      notices.push({ kind: 'fundSavingSoon', goalId: goal.id, fund: goal.kind, monthsLeft })
     }
     if (goal.kind === 'university') {
       if (

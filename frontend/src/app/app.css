@@ -256,6 +256,23 @@ button {
   font-weight: 700;
 }
 
+/* 年が明けて見込みを今の年収に移した知らせ（3 つの画面で同じ）：左に知らせの字、右に「閉じる」 */
+.moved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter);
+}
+
+.moved__text {
+  display: grid;
+  gap: var(--gap-row);
+  color: var(--alert-ink);
+  font-size: var(--size-small);
+  font-weight: 700;
+  word-break: auto-phrase;
+}
+
 /* ---- ながめる ---- */
 
 .home {
@@ -1410,7 +1427,8 @@ button {
   gap: var(--gap-row);
 }
 
-/* 足す・外す・消す：墨の線のボタン（入口の塗りのボタンより 1 段弱く） */
+/* 足す・外す・消す・知らせを閉じる：墨の線のボタン（入口の塗りのボタンより 1 段弱く） */
+.moved__close,
 .plan__add,
 .plan__remove {
   min-height: var(--tap-min);
@@ -1442,6 +1460,11 @@ button {
 
 .plan__add {
   justify-self: start;
+}
+
+/* 知らせの字が長くても「閉じる」を割らない */
+.moved__close {
+  flex: none;
 }
 
 /* 見本の世帯に戻す（自分の計画のあいだだけ、いちばん下）。線のボタンをそのまま使い、左に寄せる */

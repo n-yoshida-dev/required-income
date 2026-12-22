@@ -17,7 +17,10 @@ const step = (overrides: Partial<Step> = {}): Step => ({
   peakYear: 2030,
   requiredNet: 7000000,
   requiredGross: 10500000,
+  surplusNet: 0,
   expectedGross: 9000000,
+  short: true,
+  expectedChange: null,
   causes: [
     { goalId: 'g-car', label: '車の積立', monthlyDelta: 68000, change: 'start', monthly: 68000 },
   ],
@@ -29,6 +32,7 @@ const step = (overrides: Partial<Step> = {}): Step => ({
 const flow: StepOutlook = {
   peak: { fromYear: 2033, toYear: 2036, requiredGross: 11200000 },
   peakIsLast: false,
+  expectedFall: null,
   last: {
     fromYear: 2037,
     toYear: 2044,
@@ -60,6 +64,9 @@ const renderSummary = (props: Partial<ComponentProps<typeof Summary>> = {}) =>
       base={base}
       enoughUntil={2029}
       outlook={flow}
+      countedUntil={null}
+      adultCount={2}
+      allRetired={false}
       {...props}
     />,
   )
@@ -119,6 +126,20 @@ describe('Summary（概要の枠）', () => {
       '年収：家族の年収の合計。税金と社会保険を引かれる前の金額',
     )
     expect(region().textContent).not.toContain('世帯年収')
+  })
+
+  it('見込みの年収が今より下がって届かない段は、1 つ目の箇条書きで見込みと比べる（T36）', () => {
+    renderSummary({
+      step: step({ requiredGross: 4570000, expectedGross: 3000000, short: true, causes: [] }),
+      currentGross: 6000000,
+      outlook: null,
+    })
+    expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
+      'やりたいことを全部やるには、2030年から年収457万円が要りますあと3年2か月',
+    )
+    expect(points()).toEqual([
+      '見込みの年収 300万円より 157万円多い金額です。2029年までは今の年収で足ります',
+    ])
   })
 
   it('箇条書き 3 つ：今の年収との差と足りる年／その年に変わること／その先の流れ', () => {
@@ -187,6 +208,9 @@ describe('Summary（概要の枠）', () => {
         base={base}
         enoughUntil={2029}
         outlook={flow}
+        countedUntil={null}
+        adultCount={2}
+        allRetired={false}
       />,
     )
     expect(region().classList.contains('is-long')).toBe(true)
@@ -198,6 +222,9 @@ describe('Summary（概要の枠）', () => {
         base={base}
         enoughUntil={2029}
         outlook={flow}
+        countedUntil={null}
+        adultCount={2}
+        allRetired={false}
       />,
     )
     expect(region().classList.contains('is-long')).toBe(true)
@@ -237,10 +264,25 @@ describe('Summary（概要の枠）', () => {
     expect(region().querySelector('.summary__points')).toBeNull()
   })
 
+  it('階段の終わりより後の目標があれば「全部やっても足ります」と言い切らず、どの年までの話かを言う（T43）', () => {
+    renderSummary({ step: null, enoughUntil: null, outlook: null, countedUntil: 2039 })
+    expect(region().querySelector('.summary__headline')?.textContent).toBe(
+      '2039年までの計算では、今の年収 900万円で足ります。それより先は入っていません',
+    )
+    expect(region().textContent).not.toContain('全部')
+  })
+
   it('段が 1 つも無ければ「足ります」とは出さず、要る年収を出す年が無いことだけを文で出す', () => {
-    renderSummary({ step: null, stepCount: 0, currentGross: 0, enoughUntil: null, outlook: null })
+    const none = { step: null, stepCount: 0, currentGross: 0, enoughUntil: null, outlook: null }
+    renderSummary({ ...none, allRetired: true })
     expect(region().textContent).toBe(
       '大人がみな退職の年齢を過ぎているので、要る年収を出す年がありません',
+    )
+    cleanup()
+    // 片方だけが過ぎている世帯に「大人がみな」と言わない（T43）
+    renderSummary({ ...none, allRetired: false })
+    expect(region().textContent).toBe(
+      '退職の年齢を過ぎている人がいるので、要る年収を出す年がありません',
     )
   })
 })
@@ -277,6 +319,9 @@ describe('Summary（段の並びから概要の文まで通す。金額はダミ
         base={base}
         enoughUntil={enoughUntilYear(steps, next)}
         outlook={stepOutlook(steps, next)}
+        countedUntil={null}
+        adultCount={2}
+        allRetired={false}
       />,
     )
   }

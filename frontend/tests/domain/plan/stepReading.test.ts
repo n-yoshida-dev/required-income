@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { peakGross } from '../../../src/domain/plan/impact'
 import {
   causeGroups,
   causeIsIncome,
@@ -123,7 +124,20 @@ describe('stepOutlook（次の段より先の流れ：いちばん高い段と�
     rows.map(([fromYear, gross, causes = []], index) => ({
       ...stepOf(fromYear, gross, causes),
       toYear: (rows[index + 1]?.[0] ?? 2045) - 1,
+      expectedChange: null as Step['expectedChange'],
     }))
+
+  /** 流れの段の 1 つを、見込みが下がった段に替える */
+  const withFall = (
+    steps: ReturnType<typeof flow>,
+    fromYear: number,
+    gross: number,
+    rest: { sameRequired?: boolean; untilYear?: number } = {},
+  ) => {
+    const { sameRequired = true, untilYear = null } = rest
+    const expectedChange = { kind: 'fall', sameRequired, gross, untilYear } as const
+    return steps.map((s) => (s.fromYear === fromYear ? { ...s, expectedChange } : s))
+  }
 
   it('見本の世帯の形：次の段 2029 → いちばん高い 2032 → 最後の 2035 は車の返済が終わって下がる', () => {
     const steps = flow([
@@ -162,7 +176,114 @@ describe('stepOutlook（次の段より先の流れ：いちばん高い段と�
       peak: { fromYear: 2030, toYear: 2044, requiredGross: 9800000 },
       peakIsLast: true,
       last: null,
+      expectedFall: null,
     })
+  })
+
+  it('見込みだけが下がった段は、要る年収の流れには数えず、見込みの下がりとして返す（T41）', () => {
+    const steps = withFall(
+      flow([
+        // 40 歳をまたぐなどで、要る年収は数万円だけ動くことがある
+        [2026, 9500000],
+        [2036, 9530000],
+      ]),
+      2036,
+      3000000,
+    )
+    expect(stepOutlook(steps, { fromYear: 2026 })).toEqual({
+      peak: null,
+      peakIsLast: true,
+      last: null,
+      expectedFall: { fromYear: 2036, toYear: null, expectedGross: 3000000 },
+    })
+  })
+
+  it('下がったあとに戻る段も流れには数えず、戻る前の年までを見込みの下がりとして返す（T41）', () => {
+    const steps = withFall(
+      flow([
+        [2026, 9500000],
+        [2034, 9530000],
+        [2038, 9530000],
+      ]),
+      2034,
+      3000000,
+      { untilYear: 2037 },
+    ).map((s) =>
+      s.fromYear === 2038
+        ? { ...s, expectedChange: { kind: 'recover', sameRequired: true } as const }
+        : s,
+    )
+    expect(stepOutlook(steps, { fromYear: 2026 })).toEqual({
+      peak: null,
+      peakIsLast: true,
+      last: null,
+      expectedFall: { fromYear: 2034, toYear: 2037, expectedGross: 3000000 },
+    })
+  })
+
+  it('いちばん高い段の額は、見込みだけが動いた続きの段も含めた最大（「計画」のいちばん高い段と同じ額。T41）', () => {
+    const steps = withFall(
+      flow([
+        [2026, 9500000],
+        [2030, 9900000],
+        [2034, 9960000],
+        [2038, 9200000],
+      ]),
+      2034,
+      3000000,
+      { untilYear: 2037 },
+    )
+    const outlook = stepOutlook(steps, { fromYear: 2026 })
+    expect(outlook?.peak).toEqual({ fromYear: 2030, toYear: 2037, requiredGross: 9960000 })
+    expect(peakGross(steps)).toEqual({ kind: 'solved', gross: 9960000 })
+  })
+
+  it('最後に落ち着く段のあとで見込みだけが下がっても、要る年収が下がる年とわけは変わらない（T41）', () => {
+    const steps = withFall(
+      flow([
+        [2026, 9500000],
+        [2030, 9900000],
+        [2034, 9200000, [cause('車の返済', -43000, 'end')]],
+        [2038, 9200000],
+      ]),
+      2038,
+      3000000,
+    )
+    const outlook = stepOutlook(steps, { fromYear: 2026 })
+    expect(outlook?.peak?.fromYear).toBe(2030)
+    expect(outlook?.last).toMatchObject({ fromYear: 2034, toYear: 2044, requiredGross: 9200000 })
+    expect(outlook?.last?.fall?.cause?.label).toBe('車の返済')
+    expect(outlook?.expectedFall?.fromYear).toBe(2038)
+  })
+
+  it('いちばん高い段のあとで見込みだけが下がれば、いちばん高い段が終わりの年まで続く（T41）', () => {
+    const steps = withFall(
+      flow([
+        [2026, 9500000],
+        [2030, 9900000],
+        [2038, 9900000],
+      ]),
+      2038,
+      3000000,
+    )
+    const outlook = stepOutlook(steps, { fromYear: 2026 })
+    expect(outlook?.peak).toEqual({ fromYear: 2030, toYear: 2044, requiredGross: 9900000 })
+    expect(outlook?.peakIsLast).toBe(true)
+    expect(outlook?.last).toBeNull()
+  })
+
+  it('何回か下がるなら、見込みがいちばん低い段。要る年収も変わる段は、最後の段としても出す（T41）', () => {
+    const base = flow([
+      [2026, 9500000],
+      [2030, 9500000],
+      [2034, 9200000, [cause('車の返済', -43000, 'end')]],
+    ])
+    const steps = withFall(withFall(base, 2030, 5000000), 2034, 3000000, {
+      sameRequired: false,
+    })
+    const outlook = stepOutlook(steps, { fromYear: 2026 })
+    expect(outlook?.last?.fromYear).toBe(2034)
+    expect(outlook?.expectedFall).toEqual({ fromYear: 2034, toYear: null, expectedGross: 3000000 })
   })
 
   it('同じ高さなら早い段をいちばん高いとする。最後の段が前の段より上がるなら fall は null', () => {
@@ -215,6 +336,7 @@ describe('stepOutlook（次の段より先の流れ：いちばん高い段と�
       peak: { fromYear: 2032, toYear: 2034, requiredGross: 9870000 },
       peakIsLast: false,
       last: { fromYear: 2038, toYear: 2044, requiredGross: 9870000, fall: null },
+      expectedFall: null,
     })
   })
 
@@ -229,6 +351,7 @@ describe('stepOutlook（次の段より先の流れ：いちばん高い段と�
       peak: { fromYear: 2032, toYear: 2035, requiredGross: null },
       peakIsLast: false,
       last: { fromYear: 2036, toYear: 2044, requiredGross: null, fall: null },
+      expectedFall: null,
     })
     // 次の段が届かない段なら、次の段がいちばん高い（peak は null）。最後の届かない段だけを出す
     const nextUnsolved = flow([
@@ -241,6 +364,7 @@ describe('stepOutlook（次の段より先の流れ：いちばん高い段と�
       peak: null,
       peakIsLast: false,
       last: { fromYear: 2037, toYear: 2044, requiredGross: null, fall: null },
+      expectedFall: null,
     })
   })
 

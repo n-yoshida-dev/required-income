@@ -50,6 +50,15 @@ describe('noticeText（T10）', () => {
     )
   })
 
+  it('今月使う一度きりの出費は「過ぎています」と言わない（T44）', () => {
+    expect(noticeText({ kind: 'onceGoalThisMonth', goalId: 'g', name: '旅行' })).toBe(
+      '「旅行」は今月使うので、計算に入れていません',
+    )
+    expect(noticeText({ kind: 'onceGoalPast', goalId: 'g', name: '旅行' })).toBe(
+      '「旅行」の使う月が過ぎています',
+    )
+  })
+
   it('児童手当だけで届く・期限が過ぎた', () => {
     expect(noticeText({ kind: 'allowanceCovers', goalId: 'u1', withSaved: false }, names)).toBe(
       '大学資金（1人目）：児童手当だけで届きます',
@@ -59,6 +68,40 @@ describe('noticeText（T10）', () => {
     )
     expect(noticeText({ kind: 'fundDeadlinePast', goalId: 'r1' }, names)).toBe(
       '老後資金：使う時期が過ぎているので、計算に入れていません',
+    )
+  })
+})
+
+describe('noticeText（T39）', () => {
+  it('使う月が近い：大学資金は時期をずらす話をせず、老後資金は使い始める年をずらす話を添える', () => {
+    expect(
+      noticeText(
+        { kind: 'fundSavingSoon', goalId: 'u1', fund: 'university', monthsLeft: 4 },
+        names,
+      ),
+    ).toBe('大学資金（1人目）：使う月まであと4か月。貯まっている額を入れると下がります')
+    expect(
+      noticeText({ kind: 'fundSavingSoon', goalId: 'r1', fund: 'retirement', monthsLeft: 1 }),
+    ).toBe('使う月まであと1か月。貯まっている額を入れるか、使い始める年をずらすと下がります')
+  })
+})
+
+describe('noticeText（T43）', () => {
+  it('階段の終わりより後の目標：入る分が無ければ「入っていません」、一部が入っていれば「そのあとの分は」', () => {
+    const beyond = { kind: 'beyondRetirement', goalId: 'r1', lastYear: 2039 } as const
+    expect(noticeText({ ...beyond, partly: false }, names)).toBe(
+      '老後資金：2039年までの計算なので入っていません',
+    )
+    expect(noticeText({ ...beyond, partly: true }, names)).toBe(
+      '老後資金：2039年までの計算なので、そのあとの分は入っていません',
+    )
+    // カードの中では名前を添えない
+    expect(noticeText({ ...beyond, partly: false })).toBe('2039年までの計算なので入っていません')
+  })
+
+  it('大人が全員「働いていない」：「届きません」と言わない', () => {
+    expect(noticeText({ kind: 'noWorker', adults: 2 })).toBe(
+      '大人がみな「働いていない」なので、要る年収を出せません',
     )
   })
 })

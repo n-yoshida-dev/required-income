@@ -2,8 +2,30 @@
  * 帯 1 本の作り方と確かめ方。どのカードの展開もここを通して帯を作る。
  */
 
-import type { Band, Yen } from '../types'
-import { assertYearMonth, compareYearMonth } from '../yearMonth'
+import type { Band, Year, YearMonth, Yen } from '../types'
+import {
+  addMonths,
+  assertYearMonth,
+  compareYearMonth,
+  laterOf,
+  startOfYear,
+  yearMonth,
+} from '../yearMonth'
+
+/**
+ * 家・車の「買う年」から買う月を出す（SPEC §2.1。月は聞かない）。
+ *
+ * - 起点の年（今年）：その年の 12 月とみなす。今月から 11 月までの月で代金を貯める。
+ *   起点が 12 月なら翌年の 1 月とみなし、今月の 1 か月で貯める（今年を選んだ物を「もう持っている」扱いにしない。T37）
+ * - 起点の年より後：その年の 1 月
+ * - 起点の年より前：その年の 12 月（もう持っている。返済は 12 月から数えた残りだけが入る）。
+ *   今年買うとして入れた物が年をまたいでも、返済の始まりが 12 月のまま動かないようにする（1 月にすると返済が 11 か月早く終わってしまう）
+ */
+export function purchaseMonthOf(purchaseYear: Year, base: YearMonth): YearMonth {
+  if (purchaseYear > base.year) return startOfYear(purchaseYear)
+  const december = yearMonth(purchaseYear, 12)
+  return purchaseYear === base.year ? laterOf(december, addMonths(base, 1)) : december
+}
 
 /** 金額が 0 以上の円の整数かを確かめる。違えば契約違反として投げる */
 export function assertNonNegativeYen(value: Yen, label: string): void {

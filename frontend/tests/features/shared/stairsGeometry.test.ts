@@ -19,7 +19,11 @@ const step = (
   peakYear: fromYear,
   requiredNet: 0,
   requiredGross,
+  surplusNet: 0,
   expectedGross,
+  // 額面と手取りの順が同じ（等級の段差に当たらない）ダミーなので、額面の大小で足りるかを決めてよい
+  short: requiredGross === null || requiredGross > expectedGross,
+  expectedChange: null,
   causes: [],
   byGoal: [],
 })

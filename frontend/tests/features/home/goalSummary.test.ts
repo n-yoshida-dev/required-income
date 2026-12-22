@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { appDefaults } from '../../../src/data/appData'
 import type { CarGoal, Goal, HomeGoal, LifePlan } from '../../../src/domain/plan/types'
-import { goalSummaries } from '../../../src/features/home/goalSummary'
+import { goalSummaries, progressPercent } from '../../../src/features/home/goalSummary'
 
 /** 起点は 2026-11 */
 const plan = (goals: Goal[]): Pick<LifePlan, 'baseYearMonth' | 'children' | 'goals'> => ({
@@ -12,6 +12,15 @@ const plan = (goals: Goal[]): Pick<LifePlan, 'baseYearMonth' | 'children' | 'goa
 
 /** 既定値（家の諸費用の率）は画面と同じ物を渡す */
 const summaries = (goals: Goal[]) => goalSummaries(plan(goals), appDefaults)
+
+describe('progressPercent（T44）', () => {
+  it('届いていなければ 100 にしない（299 万円 ÷ 300 万円は 99）。届いたら 100', () => {
+    expect(progressPercent(299 / 300)).toBe(99)
+    expect(progressPercent(1)).toBe(100)
+    expect(progressPercent(0.456)).toBe(46)
+    expect(progressPercent(0)).toBe(0)
+  })
+})
 
 describe('goalSummaries', () => {
   it('毎月の自由入力は、月額と期間（終わりは最後に掛かる月）', () => {
@@ -91,9 +100,10 @@ describe('goalSummaries', () => {
       monthlyUpkeep: 20000,
       saved: 0,
     })
-    // 起点 2026-11：2026 年 1 月に買った・2015 年に買った家は出さない。来年買う家は出す
-    expect(summaries([bought(2026)])[0]).toMatchObject({ period: '2026年', progress: null })
+    // 起点 2026-11：去年・2015 年に買った家は出さない。今年（12 月に買うとみなす。T37）・来年買う家は出す
+    expect(summaries([bought(2025)])[0]).toMatchObject({ period: '2025年', progress: null })
     expect(summaries([bought(2015)])[0]?.progress).toBeNull()
+    expect(summaries([bought(2026)])[0]?.progress).toBe(0)
     expect(summaries([bought(2027)])[0]?.progress).toBe(0)
   })
 
@@ -117,9 +127,10 @@ describe('goalSummaries', () => {
       progress: 0.25,
     })
     expect(summaries([car({ saved: 3000000 })])[0]?.progress).toBe(1)
-    // ローンで買う車・もう持っている車（起点 2026-11 より前か、2026 年 1 月に買った）は出さない
+    // ローンで買う車・もう持っている車（起点 2026-11 の年より前に買った）は出さない。今年買う車は出す（T37）
     expect(summaries([car({ payment: { type: 'loan', years: 5 } })])[0]?.progress).toBeNull()
-    expect(summaries([car({ purchaseYear: 2026 })])[0]?.progress).toBeNull()
+    expect(summaries([car({ purchaseYear: 2025 })])[0]?.progress).toBeNull()
+    expect(summaries([car({ purchaseYear: 2026 })])[0]?.progress).toBe(0.25)
   })
 
   it('子の費用は、金額を出さず、期限に高校を出る月を出す。貯まり具合は無い（T9）', () => {

@@ -11,7 +11,7 @@ import { roundMan } from '../../../src/features/shared/displayMan'
 import { manNumber } from '../../../src/features/shared/format'
 
 // 見本の世帯を画面ごと描くので、初回の evaluate を背負う（router.test.tsx と同じ扱い）
-vi.setConfig({ testTimeout: 30000 })
+vi.setConfig({ testTimeout: 45000 })
 
 /**
  * 見本の世帯の概要の枠の文を、丸ごと固定する（PR #99 の受け入れレビューの指摘）。
@@ -82,7 +82,12 @@ describe('見本の世帯の概要の枠（文を丸ごと）', () => {
 
     render(
       <MemoryRouter>
-        <HomePage session={session} result={result} onStartOwn={() => undefined} />
+        <HomePage
+          session={session}
+          result={result}
+          outlookMoved={null}
+          onStartOwn={() => undefined}
+        />
       </MemoryRouter>,
     )
     const summary = screen.getByRole('region', { name: '概要' })

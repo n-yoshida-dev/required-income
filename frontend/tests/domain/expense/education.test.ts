@@ -110,12 +110,12 @@ describe('gradeInYear / stageInYear', () => {
 describe('cramSchoolCostInGrade', () => {
   const periods = [
     { fromGrade: 4, toGrade: 6, monthlyFee: 55000 },
-    { fromGrade: 11, toGrade: 12, monthlyFee: 48000 },
+    { fromGrade: 11, toGrade: 12, monthlyFee: 45000 },
   ]
 
   it('区間の中の学年は月謝の12か月ぶん', () => {
     expect(cramSchoolCostInGrade(periods, 4)).toBe(660000)
-    expect(cramSchoolCostInGrade(periods, 11)).toBe(576000)
+    expect(cramSchoolCostInGrade(periods, 11)).toBe(540000)
   })
 
   it('区間の外は 0', () => {

@@ -7,7 +7,8 @@
  * - 箇条書き 3 つ：今の年収との差と「◯年までは今の年収で足ります」／「◯年に変わること」と、その下に字下げした印付きの理由の行／その先の流れ（いちばん高い段と最後の段）
  *
  * 次の段が無い（どの段も今の年収で足りる）ときは「やりたいことを全部やっても、今の年収 ◯万円で足ります」と注だけ。
- * 段が 1 つも無い（働く大人が全員もう退職の年齢）ときは、要る年収を出す年が無いことだけを出す。
+ * 階段の終わりより後の目標があるときは言い切らず、「◯年までの計算では、今の年収 ◯万円で足ります。それより先は入っていません」（T43）。
+ * 段が 1 つも無い（最初に退職する人がもう退職の年齢）ときは、要る年収を出す年が無いことだけを出す。
  * 言葉は `nextStepText.ts` と `causeText.ts`、流れの判定は `domain/plan/stepReading.ts`（画面のファイルと分けて単体テストする）
  */
 
@@ -23,7 +24,7 @@ import {
   enoughLines,
   gapPoint,
   INCOME_NOTE,
-  NO_STEPS_TEXT,
+  noStepsText,
   outlookText,
   REQUIRED_VERB,
   requiredLead,
@@ -42,6 +43,12 @@ type Props = {
   enoughUntil: Year | null
   /** 次の段より先の流れ（`stepOutlook`）。その先に段が無ければ null */
   outlook: StepOutlook | null
+  /** 階段の終わりより後の目標があるとき、計算に入っている最後の年（`countedUntilYear`）。無ければ null */
+  countedUntil: Year | null
+  /** 大人の人数。段が無いときの文に使う */
+  adultCount: number
+  /** 大人が全員もう退職の年齢を過ぎているか（`everyoneRetired`）。段が無いときの文に使う */
+  allRetired: boolean
 }
 
 /** 「年収」の注（小さい字）。文ごとのかたまりにして、かたまりの間だけで折り返す */
@@ -86,17 +93,27 @@ function Said({ sentences }: { sentences: readonly Sentence[] }) {
 const LONG_AMOUNT_LENGTH = 4
 
 /** 概要の枠 */
-export function Summary({ step, stepCount, currentGross, base, enoughUntil, outlook }: Props) {
+export function Summary({
+  step,
+  stepCount,
+  currentGross,
+  base,
+  enoughUntil,
+  outlook,
+  countedUntil,
+  adultCount,
+  allRetired,
+}: Props) {
   if (stepCount === 0) {
     return (
       <section className="summary" aria-label="概要">
-        <p className="summary__headline">{NO_STEPS_TEXT}</p>
+        <p className="summary__headline">{noStepsText(adultCount, allRetired)}</p>
       </section>
     )
   }
 
   if (step === null) {
-    const [first, second] = enoughLines(roundMan(currentGross))
+    const [first, second, third] = enoughLines(roundMan(currentGross), countedUntil)
     return (
       <section className="summary" aria-label="概要">
         <p className="summary__headline">
@@ -104,6 +121,7 @@ export function Summary({ step, stepCount, currentGross, base, enoughUntil, outl
           <span className="summary__line summary__enough-amount">
             <NumText text={second} />
           </span>
+          {third === undefined ? null : <span className="summary__line">{third}</span>}
         </p>
         <IncomeNote />
       </section>
@@ -117,10 +135,13 @@ export function Summary({ step, stepCount, currentGross, base, enoughUntil, outl
   const amount = step.requiredGross === null ? UNREACHABLE_WORD : manNumber(step.requiredGross)
   const long = amount.replace(/,/g, '').length >= LONG_AMOUNT_LENGTH
   const causes = causeGroups(step.causes).flatMap((group) => group.causes)
+  // 見込みの年収が今より下がって届かない段は、見込みと比べる（今の年収と比べると足りているように読めるため。T36）
+  const fallingShort = step.short && step.expectedGross < currentGross
   const gap = gapPoint(
     roundMan(currentGross),
     step.requiredGross === null ? null : roundMan(step.requiredGross),
     enoughUntil,
+    fallingShort ? roundMan(step.expectedGross) : null,
   )
   const flow = outlookText(outlook)
 

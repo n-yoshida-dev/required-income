@@ -35,7 +35,13 @@ import { employmentPayInYear, type EmploymentPay } from './promotion'
  */
 export type PersonIncomeInYear = {
   personId: PersonId
-  /** その年の給与。給与の収入源が無い、または退職後で額面が 0 の年は null（会社の社会保険に入っていない） */
+  /**
+   * その年の給与。null の人は会社の社会保険に入っていない。
+   *
+   * 額面 0 円の給与は「会社の社会保険に入ったまま、保険料は 0 円」（育休中の免除など）を表す。
+   * 0 円でも国保・国民年金の対象にしないため、null と分ける（T42。作るのは `plan/taxBridge.ts`）。
+   * このファイルの `householdIncome` は、給与の収入源が無い年と退職後の年を null で返す（額面 0 円の給与は作らない）
+   */
   employment: { pay: EmploymentPay; bonusPaymentCount: number } | null
   /** 事業所得（本業の事業 + 事業として申告する副業。青色申告特別控除前。赤字は負） */
   businessProfit: Yen

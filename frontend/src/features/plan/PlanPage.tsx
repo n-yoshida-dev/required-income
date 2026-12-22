@@ -12,14 +12,16 @@
  * 「ながめる」の目標の一覧から `/plan/goals?goal=<id>` で来たら、そのカードを開いて見える所まで送る。
  */
 
-import { startTransition, useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import type { StorageProblem } from '../../app/planSession'
 import type { LifePlan, Notice, PeakGross } from '../../domain/plan/types'
 import { ownGoalCount } from '../home/homeStart'
 import { ConfirmButton } from '../shared/ConfirmButton'
+import { SAVE_FAILED_LEAD } from '../shared/saveFailedText'
 import { StartOwnButton, StorageProblemAlert } from '../shared/StartOwn'
 import { FamilySection } from './FamilySection'
+import { followRetirementYear } from './followRetirement'
 import { GoalCards } from './GoalCards'
 import { nextSection, previousSection, type Guide, type PlanSectionId } from './guide'
 import { IncomeSection } from './IncomeSection'
@@ -57,6 +59,8 @@ type Props = {
   origin: 'sample' | 'saved'
   /** 保存があったのに見本で開いた訳（あれば「自分の数字にする」を 2 回押しにする） */
   storageProblem: StorageProblem | null
+  /** 年が明けて見込みを今の年収に移した知らせ（無ければ何も描かない） */
+  outlookMoved: ReactNode
   /** 最後に計算できた結果の知らせ */
   notices: readonly Notice[]
   /** 直した計画が計算できなかった理由（保存していない） */
@@ -100,6 +104,7 @@ export function PlanPage({
   issues,
   origin,
   storageProblem,
+  outlookMoved,
   notices,
   commitError,
   saveFailed,
@@ -135,21 +140,25 @@ export function PlanPage({
     titleRef.current?.focus({ preventScroll: true })
   }, [section, linkedGoal])
 
+  /** 直した計画を渡す。直していない老後資金の期限は、大人の直しに付いてこさせる（T44） */
+  const commit = (next: LifePlan, nextTouched: string[]) =>
+    onEdit(followRetirementYear(plan, next, nextTouched), nextTouched)
+
   const editor: PlanEditor = {
     plan,
     touched,
     issues,
     set: (key, next, reset = []) =>
-      onEdit(
+      commit(
         next,
         withTouched(
           touched.filter((other) => !reset.includes(other)),
           key,
         ),
       ),
-    add: (next) => onEdit(next, [...touched]),
+    add: (next) => commit(next, [...touched]),
     remove: (prefix, next) =>
-      onEdit(
+      commit(
         next,
         (typeof prefix === 'string' ? [prefix] : prefix).reduce<string[]>(
           (rest, one) => withoutTouchedUnder(rest, one),
@@ -245,9 +254,10 @@ export function PlanPage({
       {/* 今ある知らせは今の文のまま、各ページの上に出す。「次へ」で止めたとき、欄の無い誤りはここへ送る */}
       <div className="plan__alerts" ref={alertsRef} tabIndex={-1}>
         <StorageProblemAlert className="plan__alert" storageProblem={storageProblem} />
+        {outlookMoved}
         {saveFailed ? (
           <p className="plan__alert" role="alert">
-            この端末に保存できませんでした。閉じると直した所は消えます
+            {SAVE_FAILED_LEAD}。閉じると直した所は消えます
           </p>
         ) : null}
         {issues.size > 0 ? (

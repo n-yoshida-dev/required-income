@@ -14,7 +14,7 @@ import { carAlreadyOwned } from '../../domain/plan/bands/car'
 import { universityUseMonth } from '../../domain/plan/bands/childAllowance'
 import { retirementUseMonth } from '../../domain/plan/bands/retirementFund'
 import { SCHOOL_YEAR_START_MONTH, toLegacyChild } from '../../domain/plan/bands/childCost'
-import { homePurchaseMonth, homeUpfrontCost } from '../../domain/plan/bands/home'
+import { homeAlreadyBought, homeUpfrontCost } from '../../domain/plan/bands/home'
 import type { AppDefaults, ChildCostGoal, Goal, LifePlan, YearMonth } from '../../domain/plan/types'
 import { compareYearMonth, yearMonth } from '../../domain/plan/yearMonth'
 import { formatEndExclusive, formatYearMonth, manNumber } from '../shared/format'
@@ -92,10 +92,9 @@ function details(
       return {
         amount: once(goal.price),
         period: `${goal.purchaseYear}年`,
-        progress:
-          compareYearMonth(homePurchaseMonth(goal), base) <= 0
-            ? null
-            : ratio(goal.saved, homeUpfrontCost(goal, defaults.home.closingCostRate.value)),
+        progress: homeAlreadyBought(goal, base)
+          ? null
+          : ratio(goal.saved, homeUpfrontCost(goal, defaults.home.closingCostRate.value)),
       }
     case 'car':
       return {
@@ -150,4 +149,9 @@ function once(yen: number): GoalSummary['amount'] {
 function ratio(saved: number, target: number): number | null {
   if (target <= 0) return null
   return Math.min(1, saved / target)
+}
+
+/** 貯まり具合（0〜1）を画面に出す %。四捨五入するが、届いていないうちは 100 にしない（299 万円 ÷ 300 万円は 99。T44） */
+export function progressPercent(progress: number): number {
+  return progress >= 1 ? 100 : Math.min(99, Math.round(progress * 100))
 }

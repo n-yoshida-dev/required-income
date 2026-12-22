@@ -31,6 +31,9 @@ export type PersonId = string
 /** 自治体コード（総務省の全国地方公共団体コード）。制度データのファイル名に対応する */
 export type MunicipalityCode = string
 
+/** 政令指定都市の区のコード → その市のコード（`designatedCityWard.ts`） */
+export type DesignatedCityWardTable = Readonly<Record<MunicipalityCode, MunicipalityCode>>
+
 // ---------------------------------------------------------------------------
 // 世帯
 // ---------------------------------------------------------------------------
@@ -1176,7 +1179,7 @@ export type SavingsStage = {
  * 健康保険と年金の入り方のうち、収入からは決まらないもの。
  *
  * 収入から決まるものは計算側が年ごとに判定する（`domain/tax/household.ts`）：その年に給与がある大人は会社の健康保険と
- * 厚生年金、それ以外の大人は国民健康保険（75 歳未満）と国民年金（20〜59 歳）。子は、会社員の大人がいる年はその扶養、
+ * 厚生年金（育休などで額面 0 円の年も含む）、それ以外の大人は国民健康保険（75 歳未満）と国民年金（20〜59 歳）。子は、会社員の大人がいる年はその扶養、
  * いない年は国保の加入者。
  */
 export type InsurancePlan = {
@@ -1212,6 +1215,11 @@ export type MasterTables = {
   residentTax: ResidentTaxTable
   /** 個人事業主などの国民健康保険料・国民年金保険料 */
   nationalInsurance: NationalInsuranceTable
+  /**
+   * 政令指定都市の区 → 市のコード。国保と住民税の表は市のコードで引くので、区を選んだ世帯も市の表で計算する（T38）。
+   * 制度の数値ではなく、団体コードの一覧（`data/municipality/codes.json`）から `buildDesignatedCityWardTable` で作る
+   */
+  designatedCityWards: DesignatedCityWardTable
 }
 
 // ---------------------------------------------------------------------------

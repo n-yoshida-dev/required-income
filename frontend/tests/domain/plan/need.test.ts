@@ -213,6 +213,95 @@ describe('yearlyNeeds', () => {
   })
 })
 
+describe('起点の年の積立は、起点の月から 12 か月のあいだに実際に貯める額（T39）', () => {
+  /** 積立の帯 1 本（既定は起点から始まる） */
+  const saving = (monthly: number, from: [number, number], to: [number, number], label = '積立') =>
+    band({ goalId: 'goal-s', label, kind: 'saving', monthly, from: ym(...from), to: ym(...to) })
+  /** 起点の年から翌年までの、積立の目標の年額 */
+  const annualsOf = (bands: Band[], base: [number, number]) =>
+    yearlyNeeds(bands, ym(...base), base[0] + 1).map(
+      (year) => year.byGoal.find((g) => g.goalId === 'goal-s')?.annual,
+    )
+
+  it('12 月に開いて翌月使う 50 万円は 50 万円（600 万円にしない）', () => {
+    expect(annualsOf([saving(500000, [2026, 12], [2027, 1])], [2026, 12])).toEqual([
+      500000,
+      undefined,
+    ])
+  })
+
+  it('6 月に開いて 12 月に使う 60 万円は 60 万円', () => {
+    expect(annualsOf([saving(100000, [2026, 6], [2026, 12])], [2026, 6])).toEqual([
+      600000,
+      undefined,
+    ])
+  })
+
+  it('12 月に開いて翌年 6 月に使う（年をまたぐ）60 万円は、起点の年に 60 万円。翌年は 1〜5 月の額のまま', () => {
+    expect(annualsOf([saving(100000, [2026, 12], [2027, 6])], [2026, 12])).toEqual([600000, 500000])
+  })
+
+  it('12 か月ちょうど・それより長い積立は、今までと同じ月額 × 12', () => {
+    expect(annualsOf([saving(50000, [2026, 6], [2027, 6])], [2026, 6])[0]).toBe(600000)
+    expect(annualsOf([saving(50000, [2026, 6], [2029, 1])], [2026, 6])).toEqual([600000, 600000])
+    expect(annualsOf([saving(50000, [2026, 12], [2029, 1])], [2026, 12])).toEqual([600000, 600000])
+  })
+
+  it('1 月に開いたときは変わらない（重なる月の額そのまま）', () => {
+    expect(annualsOf([saving(500000, [2026, 1], [2026, 2])], [2026, 1])[0]).toBe(500000)
+    expect(annualsOf([saving(50000, [2026, 1], [2026, 12])], [2026, 1])[0]).toBe(550000)
+    expect(annualsOf([saving(50000, [2026, 1], [2028, 1])], [2026, 1])).toEqual([600000, 600000])
+    // 1 月に買う車のように、続きが翌年の 1 月から始まっても、起点の年には入らない
+    const next = [
+      saving(50000, [2026, 1], [2027, 1]),
+      saving(10000, [2027, 1], [2030, 1], '次の積立'),
+    ]
+    expect(annualsOf(next, [2026, 1])).toEqual([600000, 120000])
+  })
+
+  it('同じカードで続けて始まる積立は、起点から 12 か月までを足す（年明けに始まる続きも）', () => {
+    // 6〜11 月の 6 か月 ＋ 12〜5 月の 6 か月
+    const within = [
+      saving(50000, [2026, 6], [2026, 12]),
+      saving(10000, [2026, 12], [2030, 1], '次の積立'),
+    ]
+    expect(annualsOf(within, [2026, 6])).toEqual([360000, 120000])
+    // 6〜12 月の 7 か月 ＋ 翌年 1〜5 月の 5 か月。帯の並びによらない
+    const across = [
+      saving(50000, [2026, 6], [2027, 1]),
+      saving(10000, [2027, 1], [2030, 1], '次の積立'),
+    ]
+    expect(annualsOf(across, [2026, 6])).toEqual([400000, 120000])
+    expect(annualsOf([...across].reverse(), [2026, 6])).toEqual([400000, 120000])
+  })
+
+  it('来年から始まる積立は起点の年に数えない（続きでない・別のカードの続き）', () => {
+    expect(annualsOf([saving(10000, [2027, 1], [2030, 1])], [2026, 6])).toEqual([undefined, 120000])
+    const other = { ...saving(50000, [2026, 6], [2027, 1]), goalId: 'goal-other' }
+    expect(annualsOf([other, saving(10000, [2027, 1], [2030, 1])], [2026, 6])).toEqual([
+      undefined,
+      120000,
+    ])
+  })
+
+  it('支払いと収入は今までどおり × 12 ÷ 残りの月数。同じ目標の積立は引き延ばさずに足す', () => {
+    const from = ym(2026, 6)
+    const to = ym(2026, 12)
+    const bands = [
+      band({ goalId: 'goal-p', monthly: 70000, from, to }),
+      band({ goalId: 'goal-i', kind: 'income', monthly: 7000, from, to }),
+      band({ goalId: 'goal-m', monthly: 70000, from, to }),
+      band({ goalId: 'goal-m', label: '積立', kind: 'saving', monthly: 10000, from, to }),
+    ]
+    expect(yearlyNeeds(bands, ym(2026, 6), 2026)[0]?.byGoal).toEqual([
+      // 6 か月 × 12 ÷ 7
+      { goalId: 'goal-p', annual: 720000 },
+      { goalId: 'goal-i', annual: -72000 },
+      { goalId: 'goal-m', annual: 720000 + 60000 },
+    ])
+  })
+})
+
 describe('暮らしと自由入力だけの計画（T2 の完了条件）', () => {
   // 架空の世帯：1 人、1980 年生まれ・50 歳で退職 → 2026〜2029 年を数える
   const plan: LifePlan = {

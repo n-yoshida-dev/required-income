@@ -2,7 +2,8 @@
  * 家のカードの知らせ。借りる額の目安（SPEC §3.7「毎月払えても、ローンを借りられないことがある」）と、
  * 買う月が近いのに頭金と諸費用が貯まり切っていないこと（SPEC §3.7 の「使う月まで 12 か月を切った一度きりの出費」と同じ考え方）。
  *
- * 「借りる額 ÷ 買う年の見込みの世帯年収」を出し、アプリの既定値の倍率（★）を超えたら知らせる。計算は止めない。
+ * 「借りる額 ÷ 買う月の年の見込みの世帯年収」を出し、アプリの既定値の倍率（★）を超えたら知らせる。計算は止めない。
+ * 比べるのは画面に出す小数 1 桁の倍率（7.04 倍を「7.0倍で、目安の7倍を超えています」と言わないため。T44）。
  * 買う月が起点の月以前（もう買った）のカードは、借りるかどうかを決める時を過ぎているので見ない。
  */
 
@@ -15,13 +16,13 @@ import { compareYearMonth, monthsBetween } from './yearMonth'
 export type HomeLoanCheck = {
   /** 借りる額（価格 − 頭金） */
   principal: Yen
-  /** 買う年の見込みの世帯年収（本業 ＋ 副業の所得） */
+  /** 買う月の年の見込みの世帯年収（本業 ＋ 副業の所得。12 月に今年の家を入れると翌年） */
   expectedGross: Yen
   /** 借りる額 ÷ 見込みの世帯年収。見込みが 0 なら null（割れない） */
   ratio: number | null
   /** 目安の倍率 */
   limit: number
-  /** 目安を超えたか。見込みが 0 で借りるときも超えたとみなす。ちょうど目安の倍率は超えていない */
+  /** 目安を超えたか（小数 1 桁の倍率で比べる）。見込みが 0 で借りるときも超えたとみなす。ちょうど目安の倍率は超えていない */
   over: boolean
 }
 
@@ -38,11 +39,15 @@ export function homeLoanCheck(plan: LifePlan, goal: HomeGoal, limit: number): Ho
   }
   const principal = homeLoanPrincipal(goal)
   if (principal <= 0) return null
-  if (compareYearMonth(homePurchaseMonth(goal), plan.baseYearMonth) <= 0) return null
+  const purchase = homePurchaseMonth(goal, plan.baseYearMonth)
+  if (compareYearMonth(purchase, plan.baseYearMonth) <= 0) return null
 
-  const expectedGross = householdGross(expectedLevels(plan, goal.purchaseYear))
+  // 見込みの年収は、買う月の年で見る（12 月に今年の家を入れると、買う月は翌年の 1 月になる。T37）
+  const expectedGross = householdGross(expectedLevels(plan, purchase.year))
   const ratio = expectedGross > 0 ? principal / expectedGross : null
-  return { principal, expectedGross, ratio, limit, over: ratio === null || ratio > limit }
+  // 画面の `toFixed(1)` と同じ丸めで比べ、出ている数字と「超えた」を食い違わせない
+  const over = ratio === null || Number(ratio.toFixed(1)) > limit
+  return { principal, expectedGross, ratio, limit, over }
 }
 
 /**
@@ -61,7 +66,10 @@ export function homeSavingSoonNotices(
   const notices: Notice[] = []
   for (const goal of plan.goals) {
     if (goal.kind !== 'home' || !goal.enabled) continue
-    const monthsLeft = monthsBetween(plan.baseYearMonth, homePurchaseMonth(goal))
+    const monthsLeft = monthsBetween(
+      plan.baseYearMonth,
+      homePurchaseMonth(goal, plan.baseYearMonth),
+    )
     if (
       monthsLeft > 0 &&
       monthsLeft < soonMonths &&

@@ -6,11 +6,19 @@
  * - 上に留める所：数字 2 つ（次の段・いちばん高い段）・階段（今の計画の薄い線と案）・「元に戻す」「この案にする」。
  *   下の欄を動かしている間も見える。高さは状態で伸び縮みしない（押した欄の位置が動かない）。段の内訳・知らせ・結果の知らせは流れる所に出す
  * - 見本の世帯のままなら、動かして試せるが保存はできないので、「この案にする」の代わりに「自分の数字にする」を出す
- * - 自分の計画で、入力の途中か、自分で足した目標がまだ無いときは、案を作らず「ながめる」と同じ 1 文とボタン 1 つだけ（`homeStart.ts`）
+ * - 自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、案を作らず「ながめる」と同じ 1 文とボタン 1 つだけ（`homeStart.ts`）
  * - アプリはどれかを勧めない（D31）。動かした結果を見せるだけ
  */
 
-import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
   evaluatePlan,
@@ -18,13 +26,16 @@ import {
   type EvaluationResult,
   type PlanSession,
 } from '../../app/planSession'
+import { noWorkerIn } from '../../domain/plan/stepReading'
 import type { LifePlan } from '../../domain/plan/types'
 import { homeStart } from '../home/homeStart'
 import { HomeStartPanel } from '../home/HomeStartPanel'
 import { StepBreakdown } from '../home/StepBreakdown'
+import { unsolvedWord } from '../home/nextStepText'
 import { noticeLines } from '../home/noticeText'
 import { manNumber } from '../shared/format'
 import { ownerNames } from '../shared/goalNames'
+import { SAVE_FAILED_LEAD } from '../shared/saveFailedText'
 import { StairsChart } from '../shared/StairsChart'
 import { StartOwnButton, StorageProblemAlert } from '../shared/StartOwn'
 import { ReviewControls } from './ReviewControls'
@@ -36,32 +47,39 @@ type Props = {
   session: PlanSession
   /** 今の計画の計算の結果 */
   result: EvaluationResult
+  /** 年が明けて見込みを今の年収に移した知らせ（無ければ何も描かない） */
+  outlookMoved: ReactNode
   /** 案を今の計画にする（確かめて・計算して・保存する） */
   onAdopt: (plan: LifePlan, touched: string[]) => AdoptResult
+  /** まだ今の計画にしていない案があるかを知らせる（あるあいだは、年をまたいでも計画を作り直さない。画面を離れたら無い） */
+  onDraftChange: (changed: boolean) => void
   /** 見本の世帯から自分の計画を始める（押したら「計画」へ移る） */
   onStartOwn: () => void
 }
 
 /**
- * 見直すの画面。自分の計画で、入力の途中か、自分で足した目標がまだ無いときは、案を作らずに今やること 1 つだけを出す
+ * 見直すの画面。自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、案を作らずに今やること 1 つだけを出す
  * （「ながめる」と同じ決め方。見本の値が残った途中の計画の数字を、答えのように見せないため。D49 と同じ理由）
  */
 export function ReviewPage(props: Props) {
-  const { session, result } = props
+  const { session, result, outlookMoved } = props
   // 計算できない計画は、先に誤りを知らせる（「ながめる」と同じ）
-  const start = result.ok ? homeStart(session.origin, session.plan.goals, session.guide) : null
+  const start = result.ok
+    ? homeStart(session.origin, session.plan.goals, session.guide, result.evaluation.notices)
+    : null
   if (start === null) return <ReviewBoard {...props} />
   return (
     <div className="review">
       <h1 className="visually-hidden">見直す</h1>
       <StorageProblemAlert className="review__alert" storageProblem={session.storageProblem} />
+      {outlookMoved}
       <HomeStartPanel start={start} />
     </div>
   )
 }
 
 /** 案を動かして試す所（数字・階段・動かす欄） */
-function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
+function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, onStartOwn }: Props) {
   const navigate = useNavigate()
   const base = session.plan
   const [draft, setDraft] = useState<LifePlan>(base)
@@ -79,6 +97,10 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
   )
   const names = useMemo(() => ownerNames(draft), [draft])
   const changed = reviewChanges(base, draft).length > 0
+  useEffect(() => {
+    onDraftChange(changed)
+    return () => onDraftChange(false)
+  }, [changed, onDraftChange])
   const isSample = session.origin === 'sample'
   // 今の計画にした直後（案が今の計画と同じあいだ）は、押したボタンの所に結果を出す（留めた所の高さを変えない）
   const adopted = outcome?.ok === true && !changed
@@ -100,6 +122,8 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
     setOutcome(onAdopt(draft, reviewTouched(base, draft, session.touched)))
   }
 
+  // 案に働く大人がいなくて解けない（副業だけの計画で目標の金額を増やした、など）。「届かない」でなく「出せない」と言う（T43）
+  const noWorker = draftResult.ok && noWorkerIn(draftResult.evaluation.notices)
   const steps = draftResult.ok ? draftResult.evaluation.steps : []
   const selectedIndex = steps.findIndex((step) => step.fromYear === selectedYear)
   const selectedStep = steps[selectedIndex]
@@ -117,6 +141,7 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
       <h1 className="visually-hidden">見直す</h1>
 
       <StorageProblemAlert className="review__alert" storageProblem={session.storageProblem} />
+      {outlookMoved}
 
       <div className="review__head" ref={headRef}>
         {result.ok && draftResult.ok ? (
@@ -130,6 +155,7 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
             <StairsChart
               steps={steps}
               compare={result.ok ? result.evaluation.steps : []}
+              unsolvedLabel={unsolvedWord(noWorker)}
               selectedIndex={selectedStep === undefined ? null : selectedIndex}
               onSelect={(index) => {
                 const year = steps[index]?.fromYear ?? null
@@ -185,7 +211,7 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
       </p>
       {outcome?.ok === true && !outcome.saved ? (
         <p className="review__alert" role="alert">
-          この端末に保存できませんでした。閉じると消えます
+          {SAVE_FAILED_LEAD}。閉じると消えます
         </p>
       ) : null}
       {outcome?.ok === false ? (
@@ -203,6 +229,8 @@ function ReviewBoard({ session, result, onAdopt, onStartOwn }: Props) {
             ) ?? null
           }
           names={names}
+          selfId={deferred.adults[0]?.id ?? null}
+          noWorker={noWorker}
         />
       ) : null}
 
@@ -277,7 +305,7 @@ function SummaryItem({ name, row }: { name: string; row: SummaryRow }) {
         <span className="review__amount">
           <AmountText view={after} />
         </span>
-        <span className="review__when">{after.kind === 'step' ? after.years : null}</span>
+        <span className="review__when">{whenText(after)}</span>
         {/* 差と「前は …」はどちらか一方だけ。同じ場所（2 行ぶんの高さを先に取ってある）に出す */}
         {delta !== null && delta !== 0 ? (
           <span className="review__delta">
@@ -300,11 +328,20 @@ function SummaryItem({ name, row }: { name: string; row: SummaryRow }) {
   )
 }
 
-/** 段の金額（解けない段は「届かない」、次の段が無ければ「今の年収で足りている」） */
+/** 金額の下に添える年（段の年。後の目標が計算に入っていない「足りている」は、どの年までの話か。T43） */
+function whenText(view: StepView): string | null {
+  if (view.kind === 'step') return view.years
+  if (view.kind === 'enough' && view.until !== undefined) return `${view.until}年まで`
+  return null
+}
+
+/** 段の金額（解けない段は「届かない」、働く大人がいなくて解けないなら「出せない」、次の段が無ければ「今の年収で足りている」） */
 function AmountText({ view }: { view: StepView }) {
   if (view.kind === 'none') return <span className="review__plain">階段に出す年が無い</span>
   if (view.kind === 'enough') return <span className="review__plain">今の年収で足りている</span>
-  if (view.gross === null) return <span className="review__value">届かない</span>
+  if (view.gross === null) {
+    return <span className="review__value">{unsolvedWord(view.noWorker === true)}</span>
+  }
   return (
     <span className="review__value">
       <span className="num">{manNumber(view.gross)}</span>万円

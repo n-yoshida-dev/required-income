@@ -35,6 +35,7 @@ import type {
   UniversityCourse,
   UniversityGoal,
   WorkStyle,
+  Year,
   YearMonth,
   Yen,
 } from './types'
@@ -548,6 +549,21 @@ export function retirementGoalTemplate(
   id: string,
 ): RetirementGoal {
   const template = defaults.templates.retirement.value
+  return {
+    id,
+    enabled: true,
+    kind: 'retirement',
+    targetAmount: template.targetAmount,
+    byYear: defaultRetirementYear(adults),
+    vehicle: toRetirementVehicle(template.vehicle),
+    saved: 0,
+  }
+}
+
+/** 老後資金のカードの期限の既定：年上の大人が退職する年 */
+export function defaultRetirementYear(
+  adults: readonly Pick<Adult, 'birthYear' | 'retirementAge'>[],
+): Year {
   const eldest = adults.reduce<Pick<Adult, 'birthYear' | 'retirementAge'> | undefined>(
     (older, adult) => (older === undefined || adult.birthYear < older.birthYear ? adult : older),
     undefined,
@@ -555,15 +571,7 @@ export function retirementGoalTemplate(
   if (eldest === undefined) {
     throw new RangeError('大人がいないので、老後資金の期限を決められません')
   }
-  return {
-    id,
-    enabled: true,
-    kind: 'retirement',
-    targetAmount: template.targetAmount,
-    byYear: eldest.birthYear + eldest.retirementAge,
-    vehicle: toRetirementVehicle(template.vehicle),
-    saved: 0,
-  }
+  return eldest.birthYear + eldest.retirementAge
 }
 
 /**

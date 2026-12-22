@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Month } from '../../../src/domain/plan/types'
 import {
   IntegerField,
   MoneyField,
@@ -112,6 +113,127 @@ describe('読めない打ちかけが残った欄', () => {
     fireEvent.blur(input)
     fireEvent.focus(input)
     expect(input.value).toBe('20')
+  })
+})
+
+describe('消している途中の数字（T34）', () => {
+  /** 計画のページと同じく、打った値を受け取って持つ親。最後に受け取った値を外から見られるようにする */
+  function renderHeldMoney(initial: number, touched: boolean) {
+    const received: number[] = []
+    function Holder() {
+      const [state, setState] = useState({ value: initial, touched })
+      return (
+        <MoneyField
+          label="生活費"
+          perMonth
+          touched={state.touched}
+          value={state.value}
+          onChange={(value) => {
+            received.push(value)
+            setState({ value, touched: true })
+          }}
+        />
+      )
+    }
+    render(<Holder />)
+    return { input: screen.getByRole<HTMLInputElement>('textbox'), received }
+  }
+
+  it('「30」を消して空にすると、途中の 3 ではなく 30 に戻して渡し、離れると欄も 30 に戻る', () => {
+    const { input, received } = renderHeldMoney(300_000, true)
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '3' } })
+    expect(received.at(-1)).toBe(30_000)
+    fireEvent.change(input, { target: { value: '' } })
+    // 空のあいだも、計算と保存は欄に入ったときの 30 万円で続く（打ちかけの空は消さない）
+    expect(received.at(-1)).toBe(300_000)
+    expect(input.value).toBe('')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.blur(input)
+    expect(input.value).toBe('30')
+    expect(input.getAttribute('aria-invalid')).toBe('false')
+    expect(received.at(-1)).toBe(300_000)
+  })
+
+  it('読めない字のまま離れても、欄に入ったときの値に戻る', () => {
+    const { input, received } = renderHeldMoney(300_000, true)
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '2' } })
+    fireEvent.change(input, { target: { value: '2あ' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('30')
+    expect(received.at(-1)).toBe(300_000)
+  })
+
+  it('見本の値のままの欄を押して、打ってから消して離れると、見本の値に戻る', () => {
+    const { input, received } = renderHeldMoney(300_000, false)
+    fireEvent.focus(input)
+    expect(input.value).toBe('')
+    fireEvent.change(input, { target: { value: '5' } })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('30')
+    expect(received.at(-1)).toBe(300_000)
+  })
+
+  it('範囲の外の数は欄に残して直してもらうが、計算と保存は欄に入ったときの値に戻す', () => {
+    const received: number[] = []
+    function Holder() {
+      const [value, setValue] = useState(40)
+      return (
+        <IntegerField
+          label="年齢"
+          touched
+          value={value}
+          onChange={(next) => {
+            received.push(next)
+            setValue(next)
+          }}
+          unit="歳"
+          min={0}
+          max={120}
+        />
+      )
+    }
+    render(<Holder />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '15' } })
+    fireEvent.change(input, { target: { value: '150' } })
+    expect(received).toEqual([15, 40])
+    fireEvent.blur(input)
+    expect(input.value).toBe('150')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('年月の年も、消して空のまま離れると、欄に入ったときの年に戻る（月はそのまま）', () => {
+    const received: { year: number; month: number }[] = []
+    function Holder() {
+      const [value, setValue] = useState<{ year: number; month: Month }>({ year: 2041, month: 4 })
+      return (
+        <YearMonthField
+          label="買う年"
+          touched
+          value={value}
+          onChange={(next) => {
+            received.push(next)
+            setValue(next)
+          }}
+          minYear={1900}
+          maxYear={2100}
+        />
+      )
+    }
+    render(<Holder />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '2045' } })
+    fireEvent.change(input, { target: { value: '204' } })
+    expect(received.at(-1)).toEqual({ year: 2041, month: 4 })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('2041')
+    expect(received.at(-1)).toEqual({ year: 2041, month: 4 })
   })
 })
 

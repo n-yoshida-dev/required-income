@@ -6,7 +6,13 @@ import {
 } from '../../../../src/domain/plan/bands/car'
 import { bandContext, type BandDefaults } from '../../../../src/domain/plan/bands/index'
 import { yearlyNeeds } from '../../../../src/domain/plan/need'
-import type { Band, BandContext, CarGoal, LifePlan } from '../../../../src/domain/plan/types'
+import type {
+  Band,
+  BandContext,
+  CarGoal,
+  LifePlan,
+  YearMonth,
+} from '../../../../src/domain/plan/types'
 import { yearMonth } from '../../../../src/domain/plan/yearMonth'
 import { compound } from '../../../../src/domain/money'
 import { monthlyLoanPayment } from '../../../../src/domain/expense/loan'
@@ -225,16 +231,36 @@ describe('もう持っている車（買う月が起点の月以前）', () => {
     const bands = bandsOf(goal)
     expect(carAlreadyOwned(goal, BASE)).toBe(true)
     expect(byLabel(bands, '車の積立')).toEqual([])
+    // 過去の年に買った車は、その年の 12 月に買ったとみなす（T37。今年買う車と同じ月）
     expect(byLabel(bands, '車のローンの返済')).toEqual([
-      expect.objectContaining({ monthly: 56000, from: yearMonth(2029, 1), to: yearMonth(2034, 1) }),
+      expect.objectContaining({
+        monthly: 56000,
+        from: yearMonth(2029, 12),
+        to: yearMonth(2034, 12),
+      }),
     ])
     expect(byLabel(bands, '車の維持費')[0]?.from).toEqual(BASE)
     expect(byLabel(bands, '次の車の積立')[0]?.from).toEqual(BASE)
     const years = annualOf(bands)
-    // 返済は 2031〜2033 年の 36 か月だけ（2029〜2030 年の 24 か月は払い終えている）
+    // 返済は 2031 年 1 月〜2034 年 11 月の 47 か月だけ（2029 年 12 月〜2030 年の 13 か月は払い終えている）
     expect(years.get(2033)).toBe((56000 + 30000 + 20000) * 12)
-    expect(years.get(2034)).toBe((30000 + 20000) * 12)
-    expect(totalOf(bands)).toBe(56000 * 36 + 20000 * 156 + 30000 * 156)
+    expect(years.get(2034)).toBe(56000 * 11 + (30000 + 20000) * 12)
+    expect(years.get(2035)).toBe((30000 + 20000) * 12)
+    expect(totalOf(bands)).toBe(56000 * 47 + 20000 * 156 + 30000 * 156)
+  })
+
+  it('今年買うとして入れた車は、年をまたいで去年になっても、返済の始まりが 12 月のまま（返済が早く終わらない）', () => {
+    const goal = car({ purchaseYear: 2031, payment: { type: 'loan', years: 5 } })
+    const repayment = (base: YearMonth) =>
+      byLabel(bandsOf(goal, { baseYearMonth: base }), '車のローンの返済')[0]
+    expect(repayment(yearMonth(2031, 6))).toMatchObject({
+      from: yearMonth(2031, 12),
+      to: yearMonth(2036, 12),
+    })
+    expect(repayment(yearMonth(2032, 1))).toMatchObject({
+      from: yearMonth(2031, 12),
+      to: yearMonth(2036, 12),
+    })
   })
 
   it('現金：代金は払い終えているので積立は出さない（貯まっている額は使わない）', () => {
@@ -242,10 +268,69 @@ describe('もう持っている車（買う月が起点の月以前）', () => {
     expect(bands.map((b) => b.label)).toEqual(['車の維持費', '次の車の積立'])
   })
 
-  it('起点が 1 月で、その年に買う車も、もう持っている扱い（積立の月が無い）', () => {
+  it('起点が年の途中で、買う年が去年なら、もう持っている扱い（積立は出さない）', () => {
+    const goal = car({ purchaseYear: 2030 })
+    const base = yearMonth(2031, 6)
+    expect(carAlreadyOwned(goal, base)).toBe(true)
+    expect(byLabel(bandsOf(goal, { baseYearMonth: base }), '車の積立')).toEqual([])
+  })
+})
+
+describe('今年買う車（買う年が起点の年）。T37', () => {
+  it('起点が 1 月：今年の 12 月に買うとみなし、1〜11 月の 11 か月で代金を貯める', () => {
     const goal = car({ purchaseYear: 2031 })
-    expect(carAlreadyOwned(goal, BASE)).toBe(true)
-    expect(byLabel(bandsOf(goal), '車の積立')).toEqual([])
+    expect(carAlreadyOwned(goal, BASE)).toBe(false)
+    const bands = bandsOf(goal)
+    expect(byLabel(bands, '車の積立')).toEqual([
+      expect.objectContaining({
+        monthly: Math.ceil(3360000 / 11),
+        from: BASE,
+        to: yearMonth(2031, 12),
+      }),
+    ])
+    expect(byLabel(bands, '車の維持費')[0]?.from).toEqual(yearMonth(2031, 12))
+    expect(byLabel(bands, '次の車の積立')[0]?.from).toEqual(yearMonth(2031, 12))
+  })
+
+  it('起点が年の途中（6 月）：6〜11 月の 6 か月で代金を貯め、代金の全部が要る手取りに入る', () => {
+    const goal = car({ purchaseYear: 2031, saved: 420000 })
+    const base = yearMonth(2031, 6)
+    expect(carAlreadyOwned(goal, base)).toBe(false)
+    const bands = bandsOf(goal, { baseYearMonth: base })
+    expect(byLabel(bands, '車の積立')).toEqual([
+      expect.objectContaining({ monthly: 490000, from: base, to: yearMonth(2031, 12) }),
+    ])
+    // 積立の合計が（価格 − 貯まっている額）に届く（代金が消えない）
+    const saving = byLabel(bands, '車の積立')[0]
+    expect((saving?.monthly ?? 0) * 6).toBe(3360000 - 420000)
+  })
+
+  it('起点が 12 月：翌年の 1 月に買うとみなし、今月の 1 か月で代金を貯める', () => {
+    const goal = car({ purchaseYear: 2031 })
+    const base = yearMonth(2031, 12)
+    expect(carAlreadyOwned(goal, base)).toBe(false)
+    const bands = bandsOf(goal, { baseYearMonth: base })
+    expect(byLabel(bands, '車の積立')).toEqual([
+      expect.objectContaining({ monthly: 3360000, from: base, to: yearMonth(2032, 1) }),
+    ])
+    expect(byLabel(bands, '車の維持費')[0]?.from).toEqual(yearMonth(2032, 1))
+  })
+
+  it('ローン：返済は今年の 12 月から始まる', () => {
+    const goal = car({ purchaseYear: 2031, payment: { type: 'loan', years: 5 } })
+    const bands = bandsOf(goal, { baseYearMonth: yearMonth(2031, 6) })
+    expect(byLabel(bands, '車の積立')).toEqual([])
+    expect(byLabel(bands, '車のローンの返済')).toEqual([
+      expect.objectContaining({ from: yearMonth(2031, 12), to: yearMonth(2036, 12) }),
+    ])
+  })
+
+  it('起点が年の途中で、買う年が翌年なら、今までどおり翌年の 1 月に買う（6〜12 月の 7 か月で貯める）', () => {
+    const goal = car({ purchaseYear: 2032 })
+    const bands = bandsOf(goal, { baseYearMonth: yearMonth(2031, 6) })
+    expect(byLabel(bands, '車の積立')).toEqual([
+      expect.objectContaining({ monthly: 480000, to: yearMonth(2032, 1) }),
+    ])
   })
 })
 

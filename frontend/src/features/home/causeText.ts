@@ -32,9 +32,9 @@ const MONEY_ENDINGS = [
   '手当',
 ] as const
 
-/** 子の順（「（1人目）」）を除いた名前（終わりの言葉を見るため） */
+/** 子の順・車や家の順（「（1人目）」「（2台目）」）を除いた名前（終わりの言葉を見るため） */
 function baseName(label: string): string {
-  return label.replace(/（\d+人目）$/, '')
+  return label.replace(/（\d+(人|台|軒)目）$/, '')
 }
 
 /**

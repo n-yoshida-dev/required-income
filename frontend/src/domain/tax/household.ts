@@ -11,7 +11,8 @@
  *
  * **世帯の組み立ての決め事（2026-09-18。利用者の確認前の仮置きを含む。SPEC §2.4「接続」）：**
  *
- * - 健康保険と年金の入り方は年ごとに判定する。その年に給与がある大人は会社の保険。それ以外の大人は、
+ * - 健康保険と年金の入り方は年ごとに判定する。その年の `employment` がある大人は会社の保険（額面 0 円の給与も含む。
+ *   育休などで保険料が免除されている年。家族の扶養もそのまま続く。T42）。それ以外の大人は、
  *   `insurance.dependentAdultIds` にいて他に会社員の大人がいれば扶養、そうでなければ国保（表の年齢未満）と国民年金（20〜59 歳）
  * - 子は、会社員の大人がいる年はその扶養、いない年は国保の加入者。学校を出た年からは世帯の計算から外す（独立したとみなす）
  * - 国保料を納めて社会保険料控除を受けるのは、世帯主が加入者なら世帯主、違えば前年の所得が最も高い大人の加入者。
@@ -19,6 +20,7 @@
  * - 配偶者（特別）控除と子の扶養控除は、その年の合計所得金額が多い方の大人だけが受ける（同額なら先に並んでいる人）。
  *   大人がちょうど 2 人のときだけ互いを配偶者とみなす
  * - 起点年は「前年も同じ所得だった」とみなす（国保は当年の所得から、住民税は当年の所得が生む額をそのまま納める）
+ * - 政令指定都市の区は、国保と住民税の表を市のコードで引く（`designatedCityWard.ts`。結果の `municipality` は区のまま）
  * - 国保の料率が表に無い自治体は、表の `appDefault.fallbackMunicipalityCode` の料率で概算し、概算したことを結果に返す
  *   （`evaluate` が知らせにする）。代わりの自治体が null なら例外のまま（D23）
  * - 社会保険・国保・国民年金の表が始まる年より前の年は、表の最初の年度として計算する（年齢は実際の年で数える）。
@@ -33,6 +35,7 @@ import { stageInYear } from '../expense/education'
 import type { HouseholdIncome, PersonIncomeInYear } from '../income/household'
 import type { EmploymentPay } from '../income/promotion'
 import { pensionInYear } from '../income/retirement'
+import { taxMunicipalityOf } from '../designatedCityWard'
 import { resolveMunicipality } from '../residence'
 import { steadyStateEmploymentNetPay } from './employment'
 import { requiredEmploymentGross } from './requiredGross'
@@ -73,7 +76,7 @@ import {
 /** 世帯の税・社会保険に使う表 */
 export type HouseholdTaxTables = Pick<
   MasterTables,
-  'incomeTax' | 'socialInsurance' | 'residentTax' | 'nationalInsurance'
+  'incomeTax' | 'socialInsurance' | 'residentTax' | 'nationalInsurance' | 'designatedCityWards'
 >
 
 /**
@@ -187,7 +190,9 @@ export function householdTaxYear(
   }
 
   const municipality = resolveMunicipality(input.residence, year)
-  const nhiRates = resolveNationalHealthInsuranceRates(municipality, tables)
+  // 国保と住民税の表は市で引く。政令指定都市の区は市のコードに直す（区ごとに率は変わらない。T38）
+  const taxMunicipality = taxMunicipalityOf(municipality, tables.designatedCityWards)
+  const nhiRates = resolveNationalHealthInsuranceRates(taxMunicipality, tables)
   const tableYear = Math.max(year, firstTableYear(tables, nhiRates.code))
 
   const adults = input.adults.map((person, index) => {
@@ -267,7 +272,7 @@ export function householdTaxYear(
           year,
           socialInsuranceTableYear: tableYear,
           age,
-          municipalityCode: municipality,
+          municipalityCode: taxMunicipality,
           personal,
           ...personIncome,
           nationalInsurancePaid: {
@@ -627,7 +632,10 @@ export function householdEmploymentRaise(
     year,
     age: year - person.birthYear,
     bonusPaymentCount: top.bonusPaymentCount,
-    municipalityCode: resolveMunicipality(input.residence, year),
+    municipalityCode: taxMunicipalityOf(
+      resolveMunicipality(input.residence, year),
+      tables.designatedCityWards,
+    ),
     personal: member.personal,
     bonusShare: top.pay.annualBonus / currentGross,
   }

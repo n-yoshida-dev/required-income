@@ -118,7 +118,11 @@ export function topEarner(ctx: Pick<SolveContext, 'plan' | 'year' | 'expected'>)
 
 /**
  * 要る手取り（その年の円）に届く世帯年収。いちばん稼ぐ大人の本業を 0 から探す。
- * 上限まで上げても届かない、動かせる大人がいなくて見込みのままでは届かない、なら null
+ * 上限まで上げても届かない、動かせる大人がいなくて見込みのままでは届かない、なら null。
+ *
+ * 社会保険の等級の段差の手前では、額面が上がると手取りが下がることがある（例：371 万円で届き、372 万円で届かない）。
+ * 0 から探した答えが見込みの本業より低いのに、見込みの手取りが要る手取りに届かないときは、見込みから上へ探し直す（T36）。
+ * 見込みから上げる人にとって、見込みより低い答えは「要る年収」にならないため（図で足りない段なのに見込みの線より低く出るのも防ぐ）
  */
 export function requiredHouseholdGross(
   ctx: SolveContext,
@@ -131,9 +135,16 @@ export function requiredHouseholdGross(
       ? { gross: householdGross(ctx.expected), mover: null, taxYear }
       : null
   }
-  const solved = solveMain(ctx, mover.id, 0, targetNet)
+  let solved = solveMain(ctx, mover.id, 0, targetNet)
   if (solved === null) {
     return null
+  }
+  const currentMain = mainOf(ctx.expected, mover.id)
+  if (solved < currentMain && householdTaxAt(ctx, ctx.expected).netIncome < targetNet) {
+    solved = solveMain(ctx, mover.id, currentMain, targetNet)
+    if (solved === null) {
+      return null
+    }
   }
   const levels = withLevel(ctx.expected, mover.id, { main: solved })
   return {

@@ -23,7 +23,7 @@ const contextOf = (plan: LifePlan, year: number): SolveContext => ({
   plan,
   year,
   expected: expectedLevels(plan, year),
-  taxInput: householdTaxInput(plan, defaults.taxBridge),
+  taxInput: householdTaxInput(plan, year, defaults.taxBridge),
   settings: defaults.taxBridge,
   sideMonthlyStep: defaults.search.sideMonthlyStep.value,
   tables,
@@ -214,5 +214,26 @@ describe('incomeConversions（埋め方の換算）', () => {
       sideJob: null,
       otherAdult: null,
     })
+  })
+})
+
+describe('0 円の年が無い計画の要る世帯年収は、年収 0 円の年の扱い（T42）で変わらない', () => {
+  // T42 の前と同じ額を固定するため、ここだけ金額を直書きする（税の表を変えたら、変わった理由を確かめて直す）
+  it.each([
+    {
+      name: '副業だけでほぼ足りる会社員 1 人',
+      adults: [adult({ sideMonthlyProfit: 170000 })],
+      targetNet: 1800000,
+      gross: 2160000,
+    },
+    {
+      name: 'もう 1 人の収入だけでほぼ足りる共働き',
+      adults: [adult(), adult({ id: 'adult-2', birthYear: 1981, annualIncome: 3000000 })],
+      targetNet: 2400000,
+      gross: 3130000,
+    },
+  ])('$name', ({ adults, targetNet, gross }) => {
+    const ctx = contextOf(makePlan({ municipality: '14130', adults }), 2033)
+    expect(requiredHouseholdGross(ctx, targetNet)?.gross).toBe(gross)
   })
 })

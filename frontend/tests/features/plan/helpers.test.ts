@@ -146,8 +146,9 @@ describe('planIssues（欄をまたぐ契約違反）', () => {
     }
     expect(commitPlan(withOutlook, [`adults.${first.id}.outlookSteps`], memory).ok).toBe(true)
 
-    // 2 年後に開くと、見込みの年は過ぎている
+    // 2 年後に開くと、過ぎた見込みは今の年収に移っている（T40）
     const later = openPlanSession(memory, yearMonth(base.year + 2, 3))
+    expect(later.plan.adults[0]).toMatchObject({ annualIncome: 6000000, outlookSteps: [] })
     const edited = {
       ...later.plan,
       living: { ...later.plan.living, monthlyRent: 80000 },

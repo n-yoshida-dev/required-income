@@ -1,8 +1,9 @@
 /**
  * 計画の保存と読み込み（SPEC §5）。
  *
- * - キーは `life-plan-simulator.plan.v2`。中身は `{ app, version: 2, plan, touched }`
+ * - キーは `life-plan-simulator.plan.v2`。中身は `{ app, version: 2, savedYear, plan, touched }`
  * - 起点の年月（`baseYearMonth`）は保存しない。開くたびに画面が今日から作る
+ * - 保存した年（`savedYear`。T40）は任意の項目。無い保存・ここだけ壊れた保存は 2026 年に保存した物として開く
  * - `touched` は利用者が直した項目の印（既定値のままの欄と見分けるため。中身の書き方は「計画」の画面（T6）が決める）
  * - 読むときに Zod で形を確かめる。壊れていたら理由を返し、見本の世帯で開くかは呼び出し側が決める
  * - 前の版の保存（`…plan.v1`・`…scenarios.v1`）は読まないし、消さない（D35）
@@ -12,7 +13,7 @@
  */
 
 import { z } from 'zod'
-import type { Goal, LifePlan, Month } from '../domain/plan/types'
+import type { Goal, LifePlan, Month, Year } from '../domain/plan/types'
 import { knownSections, type Guide } from '../features/plan/guide'
 
 /** localStorage のキー。形を変えて古い保存を読めなくなるときは末尾の版を上げる */
@@ -23,6 +24,12 @@ const APP_NAME = 'life-plan-simulator'
 
 /** 入れ物の形の版 */
 const FORMAT_VERSION = 2
+
+/**
+ * 保存した年の項目（`savedYear`）が無い保存を、いつの保存とみなすか。
+ * 公開が 2026-11-21 で、この項目はその年のうちに入れたので、無い保存はどれも 2026 年の物。年が変わっても直さない
+ */
+const SAVED_YEAR_WHEN_MISSING: Year = 2026
 
 /** 保存先の最小限の契約。ブラウザの `localStorage` がこれを満たす */
 export type PlanStorageV2 = Pick<Storage, 'getItem' | 'setItem'>
@@ -36,7 +43,14 @@ export type StoredPlan = Omit<LifePlan, 'baseYearMonth'>
 /** 読んだ結果。無い・読めた・壊れていた、を分けて返す */
 export type LoadPlanResult =
   | { kind: 'empty' }
-  | { kind: 'loaded'; plan: StoredPlan; touched: string[]; guide: Guide | null }
+  | {
+      kind: 'loaded'
+      plan: StoredPlan
+      /** 保存したときの計算の起点の年。年が明けて過ぎた見込みの段を見分ける */
+      savedYear: Year
+      touched: string[]
+      guide: Guide | null
+    }
   | { kind: 'broken'; reason: string }
 
 // ---------------------------------------------------------------------------
@@ -181,17 +195,21 @@ const planFile = z.object({
  */
 const guideField = z.object({ done: z.array(z.string()) })
 
+/** 保存した年（T40）。`guide` と同じく、ここだけ壊れていても計画を開けるよう別に確かめる */
+const savedYearField = z.object({ savedYear: year.default(SAVED_YEAR_WHEN_MISSING) })
+
 // ---------------------------------------------------------------------------
 // 読み書き
 // ---------------------------------------------------------------------------
 
 /**
- * 計画を保存する。`LifePlan` をそのまま渡してよく、起点の年月は書かない（保存する項目だけを選んで書く）。
+ * 計画を保存する。起点の年月は計画の中には書かず（保存する項目だけを選んで書く）、起点の年だけを `savedYear` に書く。
+ * 端末の今日でなく計画の起点を使うのは、今の年収と見込みの段が、その年を「今」として入れた物だから。
  * 直した項目の印は重ねずに並べ替えて持つ。案内の進み具合（`guide`）は案内の途中だけ書き、null なら書かない。
  * 容量超過などで書けなければ false（呼び出し側が利用者に知らせる）
  */
 export function savePlanV2(
-  plan: StoredPlan,
+  plan: LifePlan,
   touched: readonly string[],
   storage: PlanStorageV2,
   guide: Guide | null = null,
@@ -207,6 +225,7 @@ export function savePlanV2(
   const file = {
     app: APP_NAME,
     version: FORMAT_VERSION,
+    savedYear: plan.baseYearMonth.year,
     plan: stored,
     touched: [...new Set(touched)].sort(),
     ...(guide === null ? {} : { guide: { done: knownSections(guide.done) } }),
@@ -261,9 +280,21 @@ export function loadPlanV2(storage: PlanStorageV2): LoadPlanResult {
   return {
     kind: 'loaded',
     plan: parsed.data.plan,
+    savedYear: readSavedYear(json),
     touched: parsed.data.touched,
     guide: readGuide(json),
   }
+}
+
+/** 保存した年を読む。無い・形が合わなければ 2026 年とみなす（合わない理由は console に残す。握りつぶさない） */
+function readSavedYear(json: unknown): Year {
+  const parsed = savedYearField.safeParse(json)
+  if (parsed.success) return parsed.data.savedYear
+  console.warn(
+    `保存した年を読めなかったので、${SAVED_YEAR_WHEN_MISSING}年の保存として開きます`,
+    parsed.error,
+  )
+  return SAVED_YEAR_WHEN_MISSING
 }
 
 /**

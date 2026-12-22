@@ -4,14 +4,15 @@
  *
  * 計算は呼び出し側（`app/router.tsx`）が済ませて渡す。ここは並べるだけ。
  * 計算できなかった（計画が契約に反している）ときは、理由を出して「計画」へ案内する。
- * 自分の計画で、入力の途中か、自分で足した目標がまだ無いときは、概要の枠の場所に 1 文とボタン 1 つだけを出す（T25・D49。`homeStart.ts`）。
+ * 自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、概要の枠の場所に 1 文とボタン 1 つだけを出す（T25・D49・T43。`homeStart.ts`）。
  */
 
-import { startTransition, useMemo, useState } from 'react'
+import { startTransition, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { EvaluationResult, PlanSession } from '../../app/planSession'
 import { appDefaults } from '../../data/appData'
-import { enoughUntilYear, stepOutlook } from '../../domain/plan/stepReading'
+import { countedUntilYear, enoughUntilYear, stepOutlook } from '../../domain/plan/stepReading'
+import { everyoneRetired } from '../../domain/plan/taxBridge'
 import { stairsTitle } from './nextStepText'
 import { ownerNames } from '../shared/goalNames'
 import { StairsChart } from '../shared/StairsChart'
@@ -28,19 +29,23 @@ import { Summary } from './Summary'
 type Props = {
   session: PlanSession
   result: EvaluationResult
+  /** 年が明けて見込みを今の年収に移した知らせ（無ければ何も描かない） */
+  outlookMoved: ReactNode
   /** 見本の世帯から自分の計画を始める（「自分の数字にする」。押したら「計画」へ移る） */
   onStartOwn: () => void
 }
 
 /** ながめるの画面 */
-export function HomePage({ session, result, onStartOwn }: Props) {
+export function HomePage({ session, result, outlookMoved, onStartOwn }: Props) {
   const navigate = useNavigate()
   const [selected, setSelected] = useState<number | null>(null)
   const names = useMemo(() => ownerNames(session.plan), [session.plan])
   const goals = useMemo(() => goalSummaries(session.plan, appDefaults), [session.plan])
-  // 目標がまだ無いときに、結果の代わりに出す物（T25）。ふつうの「ながめる」なら null
+  // 目標がまだ無いとき・働く大人がいないときに、結果の代わりに出す物（T25・T43）。ふつうの「ながめる」なら null
   // 計算できない計画は、目標が無くても先に誤りを知らせる（「計画を直す」で直す所へ案内するため）
-  const start = result.ok ? homeStart(session.origin, session.plan.goals, session.guide) : null
+  const start = result.ok
+    ? homeStart(session.origin, session.plan.goals, session.guide, result.evaluation.notices)
+    : null
   // 押した段（内訳を出す段）。換算は `fromYear` で段と対応する（SPEC §3.9）
   const selectedStep =
     result.ok && selected !== null ? result.evaluation.steps[selected] : undefined
@@ -74,9 +79,10 @@ export function HomePage({ session, result, onStartOwn }: Props) {
       ) : null}
 
       <StorageProblemAlert className="home__alert" storageProblem={session.storageProblem} />
+      {outlookMoved}
 
       {start !== null ? (
-        // 入力の途中か目標がまだ無い（T25・D49）：結果を答えのように見せず、今やること 1 つだけ。図・一覧・知らせは出さない
+        // 入力の途中・働く大人がいない・目標がまだ無い（T25・D49・T43）：結果を答えのように見せず、今やること 1 つだけ。図・一覧・知らせは出さない
         <HomeStartPanel start={start} />
       ) : result.ok ? (
         <>
@@ -87,6 +93,9 @@ export function HomePage({ session, result, onStartOwn }: Props) {
             base={session.plan.baseYearMonth}
             enoughUntil={enoughUntilYear(result.evaluation.steps, result.evaluation.nextStep)}
             outlook={outlook}
+            countedUntil={countedUntilYear(result.evaluation.notices)}
+            adultCount={session.plan.adults.length}
+            allRetired={everyoneRetired(session.plan)}
           />
 
           {lastStep === undefined ? null : (
@@ -109,6 +118,7 @@ export function HomePage({ session, result, onStartOwn }: Props) {
                     ) ?? null
                   }
                   names={names}
+                  selfId={session.plan.adults[0]?.id ?? null}
                 />
               )}
             </section>
@@ -128,7 +138,7 @@ export function HomePage({ session, result, onStartOwn }: Props) {
         </p>
       )}
 
-      {/* 入力の途中と目標がまだ無いあいだは、今やること 1 つだけにする（D49）。一覧と知らせ先は出さない */}
+      {/* 入力の途中・働く大人がいない・目標がまだ無いあいだは、今やること 1 つだけにする（D49）。一覧と知らせ先は出さない */}
       {start !== null ? null : (
         <>
           <GoalList goals={goals} />

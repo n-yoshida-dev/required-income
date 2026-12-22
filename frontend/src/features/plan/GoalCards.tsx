@@ -13,8 +13,14 @@
 import type { ReactNode } from 'react'
 import { appDefaults, masterTables } from '../../data/appData'
 import { FIRST_GRADE } from '../../domain/expense/education'
+import { carAlreadyOwned } from '../../domain/plan/bands/car'
 import { CRAM_GRADE_RANGE, withoutChildOrder } from '../../domain/plan/bands/childCost'
-import { homeUpfrontCost } from '../../domain/plan/bands/home'
+import {
+  homeAlreadyBought,
+  homeLoanPrincipal,
+  homePurchaseMonth,
+  homeUpfrontCost,
+} from '../../domain/plan/bands/home'
 import {
   carGoalTemplate,
   changeCarPayment,
@@ -31,6 +37,7 @@ import {
   universityGoalTemplate,
 } from '../../domain/plan/defaults'
 import { homeLoanCheck } from '../../domain/plan/homeLoan'
+import { noWorkerIn } from '../../domain/plan/stepReading'
 import type {
   Band,
   CarGoal,
@@ -68,6 +75,7 @@ import { FUND_DIGITS, fundRows } from './fundRows'
 import { cardMonthly, goalBands, goalFund } from './goalCard'
 import { impactForCard, impactText, peakText, type ComputedImpacts } from './impactText'
 import { INPUT_LIMITS } from './inputLimits'
+import { purchaseYearNote } from './purchaseYearNote'
 import { fieldState, type PlanEditor } from './planEditor'
 import { cramRowIssueKey } from './planIssues'
 import { touchedKey } from './touched'
@@ -79,19 +87,28 @@ const VARIANTS: readonly { value: CustomVariant; label: string }[] = [
   { value: 'onceExpense', label: '一度きり' },
 ]
 
+/** 毎月の収入の月額の補足。計算はこの額に税金を掛けず、要る手取りからそのまま引く（SPEC §2.1。T44） */
+const INCOME_AMOUNT_NOTE = '税金を引いたあとの手取りの額'
+
+/** 家のカードの「借りる額」に添える断り（SPEC §3.7。T44） */
+const MORTGAGE_DEDUCTION_NOTE = '住宅ローン控除は計算に入れていません'
+
 /** 毎月 ⇄ 一度きりの切り替えで雛形に戻る欄（金額の意味と時期の持ち方が変わる） */
 const SHAPE_FIELDS = ['amount', 'from', 'to', 'at', 'saved'] as const
 
 /** カードに出す知らせ（そのカードに関わる物） */
 const CARD_NOTICE_KINDS: readonly Notice['kind'][] = [
   'onceGoalPast',
+  'onceGoalThisMonth',
   'onceGoalSoon',
   'homeSavingSoon',
   'homeLoanHeavy',
   'carSavingSoon',
   'nisaLimit',
   'allowanceCovers',
+  'fundSavingSoon',
   'fundDeadlinePast',
+  'beyondRetirement',
 ]
 
 /** 大学資金の児童手当の選択肢 */
@@ -208,7 +225,8 @@ type Props = {
 
 /** 目標カードのかたまり */
 export function GoalCards({ editor, openIds, onToggle, notices, impacts, peak }: Props) {
-  const peakLabel = peak === null ? null : peakText(peak)
+  // 働く大人がいない計画は、働き方を選ぶと出るので「届かない」と言わない（T43）
+  const peakLabel = peak === null || noWorkerIn(notices) ? null : peakText(peak)
   const { plan } = editor
 
   /** カードを足し、開く */
@@ -492,6 +510,7 @@ function CustomGoalInputs({ goal, editor }: { goal: CustomGoal; editor: PlanEdit
             label="月額"
             perMonth
             {...state('amount')}
+            note={goal.direction === 'income' ? INCOME_AMOUNT_NOTE : null}
             value={goal.amount}
             onChange={(amount) => set('amount', { ...goal, amount })}
           />
@@ -548,13 +567,14 @@ function HomeGoalInputs({ goal, editor }: { goal: HomeGoal; editor: PlanEditor }
 
   return (
     <div className="card__inputs">
-      {/* 買う月は買う年の 1 月とみなす（SPEC §2.1）。月は聞かない */}
+      {/* 買う月は、先の年は 1 月、今年と過去の年は 12 月とみなす（SPEC §2.1）。月は聞かない */}
       <IntegerField
         label="買う年"
         unit="年"
         min={base.year - INPUT_LIMITS.planYear.yearsBefore}
         max={base.year + INPUT_LIMITS.planYear.yearsAfter}
         {...state('purchaseYear')}
+        note={purchaseYearNote(goal.purchaseYear, base)}
         value={goal.purchaseYear}
         onChange={(purchaseYear) => set('purchaseYear', { ...goal, purchaseYear })}
       />
@@ -586,19 +606,22 @@ function HomeGoalInputs({ goal, editor }: { goal: HomeGoal; editor: PlanEditor }
         value={goal.monthlyUpkeep}
         onChange={(monthlyUpkeep) => set('monthlyUpkeep', { ...goal, monthlyUpkeep })}
       />
-      <MoneyField
-        label="貯まっている額"
-        {...state('saved')}
-        value={goal.saved}
-        onChange={(saved) => set('saved', { ...goal, saved })}
-      />
+      {/* もう買った家は頭金を払い終えていて、計算に使わない（T44） */}
+      {homeAlreadyBought(goal, base) ? null : (
+        <MoneyField
+          label="貯まっている額"
+          {...state('saved')}
+          value={goal.saved}
+          onChange={(saved) => set('saved', { ...goal, saved })}
+        />
+      )}
     </div>
   )
 }
 
 /**
  * 車のカードの入力（買う年・価格・払い方（ローンなら年数）・毎月の維持費・買い替え（するなら周期）・貯まっている額。SPEC §2.1）。
- * ローンの年数は払い方がローンのときだけ、周期は買い替えるときだけ、貯まっている額は現金のときだけ出す（ほかのときは計算に使わない）
+ * ローンの年数は払い方がローンのときだけ、周期は買い替えるときだけ、貯まっている額はこれから現金で買うときだけ出す（ほかのときは計算に使わない。T44）
  */
 function CarGoalInputs({ goal, editor }: { goal: CarGoal; editor: PlanEditor }) {
   const { plan } = editor
@@ -610,13 +633,14 @@ function CarGoalInputs({ goal, editor }: { goal: CarGoal; editor: PlanEditor }) 
 
   return (
     <div className="card__inputs">
-      {/* 買う月は買う年の 1 月とみなす（SPEC §2.1）。月は聞かない */}
+      {/* 買う月は、先の年は 1 月、今年と過去の年は 12 月とみなす（SPEC §2.1）。月は聞かない */}
       <IntegerField
         label="買う年"
         unit="年"
         min={base.year - INPUT_LIMITS.planYear.yearsBefore}
         max={base.year + INPUT_LIMITS.planYear.yearsAfter}
         {...state('purchaseYear')}
+        note={purchaseYearNote(goal.purchaseYear, base)}
         value={goal.purchaseYear}
         onChange={(purchaseYear) => set('purchaseYear', { ...goal, purchaseYear })}
       />
@@ -682,7 +706,7 @@ function CarGoalInputs({ goal, editor }: { goal: CarGoal; editor: PlanEditor }) 
           onChange={(years) => set('replaceEveryYears', { ...goal, replaceEveryYears: years })}
         />
       )}
-      {payment.type === 'cash' ? (
+      {payment.type === 'cash' && !carAlreadyOwned(goal, base) ? (
         <MoneyField
           label="貯まっている額"
           {...state('saved')}
@@ -897,11 +921,17 @@ function HomeLoanFacts({ goal, plan }: { goal: HomeGoal; plan: LifePlan }) {
       </div>
       <div>
         <dt>借りる額</dt>
-        <dd className="num">{formatMan(Math.max(0, goal.price - goal.downPayment))}</dd>
+        <dd className="num">
+          {formatMan(Math.max(0, homeLoanPrincipal(goal)))}
+          {homeLoanPrincipal(goal) > 0 ? (
+            <span className="card__limit">{MORTGAGE_DEDUCTION_NOTE}</span>
+          ) : null}
+        </dd>
       </div>
       {check === null ? null : (
         <div className={check.over ? 'is-over' : undefined}>
-          <dt>{goal.purchaseYear}年の年収の</dt>
+          {/* 見込みの年収を見た年（買う月の年。12 月に今年の家を入れると翌年。T37） */}
+          <dt>{homePurchaseMonth(goal, plan.baseYearMonth).year}年の年収の</dt>
           <dd className="num">
             {check.ratio === null ? '—' : `${check.ratio.toFixed(1)}倍`}
             <span className="card__limit">目安 {limit}倍まで</span>

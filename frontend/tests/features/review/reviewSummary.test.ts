@@ -16,7 +16,10 @@ const step = (fromYear: number, toYear: number, requiredGross: number | null): S
   peakYear: fromYear,
   requiredNet: 0,
   requiredGross,
+  surplusNet: 0,
   expectedGross: 9_000_000,
+  short: requiredGross === null || requiredGross > 9_000_000,
+  expectedChange: null,
   causes: [],
   byGoal: [],
 })
@@ -68,10 +71,42 @@ describe('段の見え方', () => {
     })
   })
 
+  it('見込みだけが動いて分かれた段は前の段の続き：いちばん高い段にせず、年の範囲を伸ばす。額は続きも含めた最大（T41）', () => {
+    const first = step(2026, 2033, 10_000_000)
+    const steps: Step[] = [
+      first,
+      {
+        ...step(2034, 2037, 10_030_000),
+        expectedChange: { kind: 'fall', sameRequired: true, gross: 3_000_000, untilYear: 2037 },
+      },
+      {
+        ...step(2038, 2044, 10_030_000),
+        expectedChange: { kind: 'recover', sameRequired: true },
+      },
+    ]
+    expect(highestStepView(evaluation(steps, first))).toEqual({
+      kind: 'step',
+      fromYear: 2026,
+      years: '2026〜2044年',
+      gross: 10_030_000,
+    })
+    // 続きの段の少しの高さで、ほかの段と順番が入れ替わる
+    const other = step(2045, 2050, 10_020_000)
+    expect(highestStep([...steps, other])).toBe(first)
+    expect(highestStep([first, other])).toBe(other)
+  })
+
   it('次の段が無ければ「足りている」、段が無ければ「無い」', () => {
     expect(nextStepView(evaluation([step(2026, 2030, 8_000_000)], null))).toEqual({
       kind: 'enough',
     })
+    // 階段の終わりより後の目標が計算に入っていないときは、どの年までの話かを添える（T43）
+    expect(
+      nextStepView({
+        ...evaluation([step(2026, 2030, 8_000_000)], null),
+        notices: [{ kind: 'beyondRetirement', goalId: 'g', lastYear: 2030, partly: false }],
+      }),
+    ).toEqual({ kind: 'enough', until: 2030 })
     expect(nextStepView(evaluation([], null))).toEqual({ kind: 'none' })
     expect(highestStepView(evaluation([], null))).toEqual({ kind: 'none' })
   })
@@ -120,6 +155,23 @@ describe('今の計画と案の 1 行（差は、同じ年から始まる段ど�
   it('どちらも足りている・どちらも段が無いなら、何も添えない', () => {
     expect(compareStepViews({ kind: 'enough' }, { kind: 'enough' }).previous).toBeNull()
     expect(compareStepViews({ kind: 'none' }, { kind: 'none' }).previous).toBeNull()
+  })
+
+  it('案に働く大人がいなくて解けないなら「届かない」でなく「出せない」の印を付ける（T43）', () => {
+    const unsolved = step(2026, 2035, null)
+    const draft = {
+      ...evaluation([unsolved], unsolved),
+      notices: [{ kind: 'noWorker' as const, adults: 1 }],
+    }
+    expect(nextStepView(draft)).toEqual({ ...nextView(2026, null), noWorker: true })
+    expect(highestStepView(draft)).toMatchObject({ gross: null, noWorker: true })
+    expect(compareStepViews(nextStepView(draft), { kind: 'enough' }).previous).toEqual([
+      '前は',
+      '2026年から',
+      '出せない',
+    ])
+    // 働く大人がいる計画の解けない段は、今までどおり印を付けない（「届かない」）
+    expect(nextStepView(evaluation([unsolved], unsolved))).toEqual(nextView(2026, null))
   })
 
   it('いちばん高い段も同じ決まり：年がずれたら差を出さず、範囲の年を添える', () => {

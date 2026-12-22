@@ -38,14 +38,31 @@ describe('savePlanV2・loadPlanV2', () => {
     expect(raw.app).toBe('life-plan-simulator')
     expect(raw.version).toBe(2)
     expect(raw.plan).not.toHaveProperty('baseYearMonth')
+    // 起点の年だけは、計画の外に「保存した年」として持つ（T40）
+    expect(raw.savedYear).toBe(2026)
 
     const { baseYearMonth: _base, ...rest } = plan
     expect(loadPlanV2(storage)).toEqual({
       kind: 'loaded',
       plan: rest,
+      savedYear: 2026,
       touched: ['living.monthlyRent'],
       guide: null,
     })
+  })
+
+  it('保存した年（savedYear。T40）は計画の起点の年。無い保存は 2026 年とみなす', () => {
+    const { storage, items } = memoryStorage()
+    savePlanV2({ ...plan, baseYearMonth: yearMonth(2029, 5) }, [], storage)
+    const later = loadPlanV2(storage)
+    expect(later.kind === 'loaded' ? later.savedYear : null).toBe(2029)
+
+    const { savedYear: _savedYear, ...old } = JSON.parse(
+      items.get(PLAN_STORAGE_V2_KEY) ?? '{}',
+    ) as Record<string, unknown>
+    items.set(PLAN_STORAGE_V2_KEY, JSON.stringify(old))
+    const missing = loadPlanV2(storage)
+    expect(missing.kind === 'loaded' ? missing.savedYear : null).toBe(2026)
   })
 
   describe('案内の進み具合（guide。T21）', () => {
@@ -77,6 +94,7 @@ describe('savePlanV2・loadPlanV2', () => {
       expect(loadPlanV2(storage)).toEqual({
         kind: 'loaded',
         plan: rest,
+        savedYear: 2026,
         touched: ['living.monthlyRent'],
         guide: null,
       })

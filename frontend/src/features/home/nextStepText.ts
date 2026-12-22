@@ -26,6 +26,11 @@ export const REQUIRED_VERB = 'が要ります'
 /** 解けない段で、金額の代わりに大きく出す言葉（「…年収をいくら上げても 届かない」） */
 export const UNREACHABLE_WORD = '届かない'
 
+/** 解けない段の、金額の代わりの短い言葉。働く大人がいない計画（知らせ `noWorker`）は、いくら上げても足りないわけではないので「出せない」（T43） */
+export function unsolvedWord(noWorker: boolean): string {
+  return noWorker ? '出せない' : UNREACHABLE_WORD
+}
+
 /**
  * いちばん上の文の、金額の前の部分（文節のかたまりの並び。`Sentence` と同じく、画面は入りきる幅では 1 行で出し、
  * 入りきらないときだけかたまりの間で折り返す。T22）。
@@ -65,13 +70,18 @@ export function sentenceText(said: readonly Sentence[]): string {
  *
  * @param current 今の年収（画面に出す万円にそろえた円）
  * @param required 次の段の要る年収（同じくそろえた円）。解けない段は null
+ * @param expected その段の見込みの年収（同じくそろえた円）。見込みが今より下がって届かない段だけ渡し、
+ *   「見込みの年収 300万円より 170万円多い金額です」と見込みと比べる。ほかは null（今の年収と比べる）
  */
-export function gapText(current: Yen, required: Yen | null): Sentence {
+export function gapText(current: Yen, required: Yen | null, expected: Yen | null = null): Sentence {
   const now = manNumber(current)
   if (required === null) return ['今の年収は ', `${now}万円です`]
-  const gap = required - current
-  if (gap <= 0) return ['今の年収 ', `${now}万円と`, 'ほぼ同じ', '金額です']
-  return ['今の年収 ', `${now}万円より `, `${manNumber(gap)}万円`, '多い', '金額です']
+  // 見込みの年収が今より下がって届かない段（T36）は、その年の見込みと比べる（今の年収と比べると「ほぼ同じ」「足ります」に見えるため）
+  const [word, base] = expected === null ? ['今の年収 ', current] : ['見込みの年収 ', expected]
+  const shown = manNumber(base)
+  const gap = required - base
+  if (gap <= 0) return [word, `${shown}万円と`, 'ほぼ同じ', '金額です']
+  return [word, `${shown}万円より `, `${manNumber(gap)}万円`, '多い', '金額です']
 }
 
 /** 概要の 1 つ目の箇条書きの後半（「2028年までは今の年収で足ります」）。次の段の前の年 */
@@ -83,8 +93,13 @@ export function enoughUntilText(year: Year): Sentence {
  * 概要の 1 つ目の箇条書き（「今の年収 900万円より 48万円多い金額です。」「2028年までは今の年収で足ります」）。
  * 次の段が最初の段（`enoughUntil` が null）なら後半を出さない
  */
-export function gapPoint(current: Yen, required: Yen | null, enoughUntil: Year | null): Sentence[] {
-  const gap = gapText(current, required)
+export function gapPoint(
+  current: Yen,
+  required: Yen | null,
+  enoughUntil: Year | null,
+  expected: Yen | null = null,
+): Sentence[] {
+  const gap = gapText(current, required, expected)
   return enoughUntil === null ? sentences(gap) : sentences(gap, enoughUntilText(enoughUntil))
 }
 
@@ -105,15 +120,24 @@ function lastSentence(last: NonNullable<StepOutlook['last']>): Sentence {
   return [`${from}、`, subject, `${verb} `, `${amount}に`, '下がります']
 }
 
+/** 見込みの年収が下がっている年（「2036年から 」「2036年から2038年まで 」「2036年だけ 」） */
+function fallYears({ fromYear, toYear }: NonNullable<StepOutlook['expectedFall']>): string[] {
+  if (toYear === null) return [`${fromYear}年から `]
+  if (toYear === fromYear) return [`${fromYear}年だけ `]
+  return [`${fromYear}年から`, `${toYear}年まで `]
+}
+
 /**
  * 概要の 3 つ目の箇条書き（その先の流れ。D42）。いちばん高い段と、最後に落ち着く段を文で言う：
  * 「いちばん高いのは 2032年からの 998万円。」「2035年からは、車のローンの返済が終わるので 938万円に下がります」。
  * 次の段がいちばん高いなら前半を言わず、いちばん高い段が最後の段なら「◯年まで続きます」で結ぶ。
+ * 足りないまま見込みの年収が下がる計画では、最後に「見込みの年収は、2036年から 300万円に下がります」を添える（T41）。
+ * あとで戻るなら「2036年から2038年まで」、1 年だけなら「2036年だけ」と、ずっと下がったままに読めないようにする。
  * 流れが無い（`stepOutlook` が null）ときは null（箇条書きを出さない）
  */
 export function outlookText(outlook: StepOutlook | null): Sentence[] | null {
   if (outlook === null) return null
-  const { peak, peakIsLast, last } = outlook
+  const { peak, peakIsLast, last, expectedFall } = outlook
   const parts: Sentence[] = []
   if (peak !== null) {
     if (peak.requiredGross === null) {
@@ -129,16 +153,46 @@ export function outlookText(outlook: StepOutlook | null): Sentence[] | null {
     }
   }
   if (last !== null) parts.push(lastSentence(last))
+  if (expectedFall !== null) {
+    parts.push([
+      '見込みの年収は、',
+      ...fallYears(expectedFall),
+      `${amountOf(expectedFall.expectedGross)}に`,
+      '下がります',
+    ])
+  }
   return parts.length === 0 ? null : sentences(...parts)
 }
 
-/** 次の段が無い（どの段も今の年収で足りる）ときの文。2 行目の金額は大きい字にする */
-export function enoughLines(current: Yen): [string, string] {
-  return ['やりたいことを全部やっても、', `今の年収 ${manNumber(current)}万円で足ります`]
+/**
+ * 次の段が無い（どの段も今の年収で足りる）ときの文。2 行目の金額は大きい字にする。
+ * 階段の終わりより後の目標があるとき（T43）は「全部やっても足ります」と言い切らず、どの年までの話かと、その先は入っていないことを言う
+ *
+ * @param countedUntil 計算に入っている最後の年（`countedUntilYear`）。後の目標が無ければ null
+ */
+export function enoughLines(
+  current: Yen,
+  countedUntil: Year | null = null,
+): [string, string] | [string, string, string] {
+  const enough = `今の年収 ${manNumber(current)}万円で足ります`
+  return countedUntil === null
+    ? ['やりたいことを全部やっても、', enough]
+    : [`${countedUntil}年までの計算では、`, `${enough}。`, 'それより先は入っていません']
 }
 
-/** 段が 1 つも無い（働く大人が全員もう退職の年齢）ときの文 */
-export const NO_STEPS_TEXT = '大人がみな退職の年齢を過ぎているので、要る年収を出す年がありません'
+/**
+ * 段が 1 つも無い（最初に退職する人がもう退職の年齢）ときの文。
+ * 「大人がみな」は、大人が 2 人以上で、全員が退職の年齢を過ぎているときだけ言う（片方がまだ働いている世帯・大人が 1 人の世帯に言わない。T43）
+ */
+export function noStepsText(adults: number, everyoneRetired: boolean): string {
+  const who =
+    adults === 1
+      ? '退職の年齢を過ぎているので'
+      : everyoneRetired
+        ? '大人がみな退職の年齢を過ぎているので'
+        : '退職の年齢を過ぎている人がいるので'
+  return `${who}、要る年収を出す年がありません`
+}
 
 /**
  * 段の内訳（足し算）の行の言葉。初めての人が読んで分かる言い方にする：手取り → 1 年にかかるお金、
@@ -147,8 +201,9 @@ export const NO_STEPS_TEXT = '大人がみな退職の年齢を過ぎている�
 export const BREAKDOWN_WORDS = {
   net: '1年にかかるお金',
   tax: '＋ 引かれる税金・社会保険',
+  /** 要る年収を稼いでも使い切らない手取り（もう 1 人の収入だけで足りる段など。T44） */
+  surplus: '＋ 使わずに残るお金',
   gross: '要る年収',
-  unreachable: '届かない',
   expected: '見込みの年収',
   /** 見込みの年収で届かない額のあと（「48万円足りない」） */
   lack: '万円足りない',

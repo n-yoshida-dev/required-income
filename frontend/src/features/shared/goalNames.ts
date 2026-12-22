@@ -5,6 +5,7 @@
  * 種類ごとの細かい呼び方は、各カードを作るタスク（T7〜T10）で直してよい。
  */
 
+import { goalOrderSuffix } from '../../domain/plan/goalOrder'
 import { LIVING_GOAL_ID, type BandOwner, type Goal, type LifePlan } from '../../domain/plan/types'
 
 /** 暮らしの帯の名前 */
@@ -19,15 +20,15 @@ const KIND_NAME: Record<Exclude<Goal['kind'], 'custom'>, string> = {
   childCost: '子の費用',
 }
 
-/** 目標カード 1 枚の名前。子ごとのカードは「（1 人目）」のように子の順を添える */
-export function goalName(goal: Goal, plan: Pick<LifePlan, 'children'>): string {
+/** 目標カード 1 枚の名前。子ごとのカードは「（1人目）」、2 枚以上ある車・家は「（2台目）」のように順を添える */
+export function goalName(goal: Goal, plan: Pick<LifePlan, 'children' | 'goals'>): string {
   if (goal.kind === 'custom') return goal.name
   const base = KIND_NAME[goal.kind]
   if (goal.kind === 'university' || goal.kind === 'childCost') {
     const index = plan.children.findIndex((child) => child.id === goal.childId)
     return index >= 0 ? `${base}（${index + 1}人目）` : base
   }
-  return base
+  return `${base}${goalOrderSuffix(goal, plan.goals)}`
 }
 
 /** 帯の持ち主の id → 名前 の対応表。段の内訳を名前で見せるのに使う */

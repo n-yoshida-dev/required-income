@@ -19,17 +19,31 @@ async function shownStairs(page: Page): Promise<string[]> {
   return stairLabels(page)
 }
 
+/** 階段が落ち着いたとみなす、同じ読みが続けてそろう回数 */
+const SETTLED_READS = 4
+/** 落ち着いたかを見る読みの間隔（ミリ秒） */
+const SETTLE_INTERVAL_MS = 150
+
 /**
- * 階段が `from` から変わるまで待ち、変わった後の読み上げ名を返す。
- * 画面の移り変わりの途中は階段が無く `[]` になるので、段が 1 つ以上あることも見る（空の配列との比較で通さない）
+ * 階段が `from` から変わり、描き終わって落ち着くまで待ち、落ち着いた後の読み上げ名を返す。
+ * 画面の移り変わりの途中は階段が無く `[]` になるので、段が 1 つ以上あることも見る（空の配列との比較で通さない）。
+ * 変わった最初の読みは覚えない。CI では、描き直しの途中に 1 年だけの段が抜けた読みを覚え、
+ * 採用した後の「ながめる」と 1 段食い違って落ちた（PR #121・公開の側の d314d66）。同じ読みが SETTLED_READS 回続くまで待つ
  */
-async function changedStairs(page: Page, from: string[]): Promise<string[]> {
+async function settledStairs(page: Page, from: string[]): Promise<string[]> {
   let latest: string[] = []
+  let sameReads = 0
   await expect
-    .poll(async () => {
-      latest = await stairLabels(page)
-      return latest.length > 0 && JSON.stringify(latest) !== JSON.stringify(from)
-    })
+    .poll(
+      async () => {
+        const now = await stairLabels(page)
+        const changed = now.length > 0 && JSON.stringify(now) !== JSON.stringify(from)
+        sameReads = changed && JSON.stringify(now) === JSON.stringify(latest) ? sameReads + 1 : 1
+        latest = now
+        return changed && sameReads >= SETTLED_READS
+      },
+      { intervals: [SETTLE_INTERVAL_MS] },
+    )
     .toBe(true)
   return latest
 }
@@ -118,14 +132,14 @@ test('目標を足す → 階段が変わる → 見直して採用 → 開き�
   await showSection(page, '目標')
   await page.getByRole('button', { name: '要る年収を見る' }).click()
   await expect(page.getByRole('region', { name: '概要' })).toBeVisible()
-  const withHome = await changedStairs(page, before)
+  const withHome = await settledStairs(page, before)
 
   // 4. 「見直す」で家をオフにすると、階段がその場で変わる → 「この案にする」
   await goTo(page, '見直す')
   await expect.poll(() => stairLabels(page)).toEqual(withHome)
   await expect(page.getByRole('button', { name: 'この案にする' })).toBeDisabled()
   await page.getByRole('checkbox', { name: '家' }).uncheck()
-  const draft = await changedStairs(page, withHome)
+  const draft = await settledStairs(page, withHome)
   await expectNoHorizontalOverflow(page, '「見直す」')
 
   await page.getByRole('button', { name: 'この案にする' }).click()
@@ -208,7 +222,7 @@ test('大学資金を足す → 進路（私立理系・私立文系・国立）
 
   // 「ながめる」の階段が、私立理系のときと変わっている
   await goTo(page, 'ながめる')
-  await changedStairs(page, withScience)
+  await settledStairs(page, withScience)
 
   expect(errors, '画面のエラー').toEqual([])
 })

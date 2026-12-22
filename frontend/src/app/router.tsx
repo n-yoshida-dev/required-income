@@ -6,9 +6,10 @@
  * - HashRouter にするのは、vite の `base` が `'./'` で GitHub Pages に置くため（パスのルーターだと再読み込みで 404 になる）
  * - 計画はここで持つ。開いたときに保存から読んで計算し、「計画」で直すたびに確かめて・計算して・保存する（SPEC §4.2）。
  *   「ながめる」は最後に計算できた計画を出す。案内の進み具合（`guide`）も計画と一緒に持ち、保存する（SPEC §5）
+ * - 開いたまま年をまたいだら、画面が前に戻ったときに保存から作り直す（SPEC §5「年が明けたときの見込み」。T40）
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   HashRouter,
   Navigate,
@@ -31,11 +32,15 @@ import {
 import { PlanPage } from '../features/plan/PlanPage'
 import { planIssues } from '../features/plan/planIssues'
 import { ReviewPage } from '../features/review/ReviewPage'
+import { OutlookMovedNotice } from '../features/shared/OutlookMovedNotice'
 import {
   browserStorage,
   type AdoptResult,
   commitPlan,
+  confirmOutlookMoves,
   openAndEvaluate,
+  remainingMoves,
+  reopenInNewYear,
   returnToSample,
   saveGuide,
   startOwnPlan,
@@ -72,21 +77,56 @@ type AppState = {
   commitError: string | null
   /** 最後に保存しようとして端末に書けなかった */
   saveFailed: boolean
+  /** 年が明けた知らせを閉じようとして端末に書けなかった（知らせを残し、その中で言う。T40） */
+  closeFailed: boolean
+}
+
+/** 開いた計画から、画面の状態を作る（入力の途中・失敗の無い、開いたばかりの形） */
+function openedState({ session, result }: Pick<AppState, 'session' | 'result'>): AppState {
+  return {
+    session,
+    result,
+    draft: { plan: session.plan, touched: session.touched },
+    commitError: null,
+    saveFailed: false,
+    closeFailed: false,
+  }
 }
 
 /** アプリの入口。保存を読み、計算して、画面を切り替える */
 export function AppRouter() {
   const [storage] = useState(browserStorage)
-  const [state, setState] = useState<AppState>(() => {
-    const { session, result } = openAndEvaluate(storage, todayYearMonth(new Date()))
-    return {
-      session,
-      result,
-      draft: { plan: session.plan, touched: session.touched },
-      commitError: null,
-      saveFailed: false,
+  const [state, setState] = useState<AppState>(() =>
+    openedState(openAndEvaluate(storage, todayYearMonth(new Date()))),
+  )
+  /** 「見直す」に、まだ今の計画にしていない案があるか（案は「見直す」の画面が持つ） */
+  const reviewing = useRef(false)
+
+  /**
+   * 開いたまま年をまたいだとき（年末に開いたスマホのタブが年明けに戻ってくるなど）：画面が前に戻ったところで、
+   * 開くときと同じ手順で保存から作り直す（T40）。起点が前の年のままだと、直した今の年収が、次に開いたとき過ぎた見込みに置き換わるため。
+   * 保存していない入力があるあいだは作り直さず、次に戻ったときにもう一度見る（入力を黙って消さない）
+   */
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      const unsaved =
+        state.draft.plan !== state.session.plan ||
+        state.saveFailed ||
+        reviewing.current ||
+        // 範囲の外の数などの打ちかけは、欄の部品だけが持っている
+        document.querySelector('[aria-invalid="true"]') !== null
+      if (unsaved) return
+      const reopened = reopenInNewYear(state.session, storage, todayYearMonth(new Date()))
+      if (reopened !== null) setState(openedState(reopened))
     }
-  })
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
+  }, [state, storage])
 
   /**
    * 直した計画を受け取る。欄をまたぐ問題があれば入力だけを持ち、保存も計算もしない。
@@ -94,21 +134,40 @@ export function AppRouter() {
    */
   const edit = (plan: LifePlan, touched: string[], base: PlanSession = state.session) => {
     const draft = { plan, touched }
+    const outlookMoves = remainingMoves(base.outlookMoves, base.plan, plan)
     if (planIssues(plan).size > 0) {
-      setState((current) => ({ ...current, draft, commitError: null }))
+      setState((current) => ({
+        ...current,
+        session: { ...current.session, outlookMoves },
+        draft,
+        commitError: null,
+      }))
       return
     }
     const committed = commitPlan(plan, touched, storage, base.guide)
     if (!committed.ok) {
-      setState((current) => ({ ...current, draft, commitError: committed.message }))
+      setState((current) => ({
+        ...current,
+        session: { ...current.session, outlookMoves },
+        draft,
+        commitError: committed.message,
+      }))
       return
     }
     setState({
-      session: { ...base, plan, touched, origin: 'saved', storageProblem: null },
+      session: {
+        ...base,
+        plan,
+        touched,
+        origin: 'saved',
+        storageProblem: null,
+        outlookMoves,
+      },
       result: { ok: true, evaluation: committed.evaluation },
       draft,
       commitError: null,
       saveFailed: !committed.saved,
+      closeFailed: false,
     })
   }
 
@@ -122,11 +181,19 @@ export function AppRouter() {
     const committed = commitPlan(plan, touched, storage, state.session.guide)
     if (!committed.ok) return committed
     setState((current) => ({
-      session: { ...current.session, plan, touched, origin: 'saved', storageProblem: null },
+      session: {
+        ...current.session,
+        plan,
+        touched,
+        origin: 'saved',
+        storageProblem: null,
+        outlookMoves: remainingMoves(current.session.outlookMoves, current.session.plan, plan),
+      },
       result: { ok: true, evaluation: committed.evaluation },
       draft: { plan, touched },
       commitError: null,
       saveFailed: !committed.saved,
+      closeFailed: false,
     }))
     return { ok: true, saved: committed.saved }
   }
@@ -144,13 +211,7 @@ export function AppRouter() {
   const backToSample = (): boolean => {
     const returned = returnToSample(storage, todayYearMonth(new Date()))
     if (!returned.ok) return false
-    setState({
-      session: returned.session,
-      result: returned.result,
-      draft: { plan: returned.session.plan, touched: returned.session.touched },
-      commitError: null,
-      saveFailed: false,
-    })
+    setState(openedState(returned))
     return true
   }
 
@@ -170,7 +231,32 @@ export function AppRouter() {
     }))
   }
 
+  /** 年が明けて移した見込みの知らせを閉じ、移した結果を保存する（T40）。端末に書けなければ知らせを残し、その中で言う */
+  const closeOutlookMoved = () => {
+    if (!confirmOutlookMoves(state.session, storage)) {
+      setState((current) => ({ ...current, closeFailed: true }))
+      return
+    }
+    setState((current) => ({
+      ...current,
+      session: { ...current.session, outlookMoves: [] },
+      saveFailed: false,
+      closeFailed: false,
+    }))
+  }
+  /** 上の知らせ（3 つの画面とも、上の知らせの所に出す） */
+  const outlookMoved = (
+    <OutlookMovedNotice
+      plan={state.session.plan}
+      moves={state.session.outlookMoves}
+      closeFailed={state.closeFailed}
+      onClose={closeOutlookMoved}
+    />
+  )
+
   const issues = planIssues(state.draft.plan)
+  // 年が替わって作り直したら、選んだ段や案を前の年の計画から持ち越さない
+  const baseYear = state.session.plan.baseYearMonth.year
 
   /** 計画の 1 つの区分のページ。知らない区分名は家族へ置き換える */
   const planPage = (section: PlanSectionId): ReactNode => (
@@ -184,6 +270,7 @@ export function AppRouter() {
       issues={issues}
       origin={state.session.origin}
       storageProblem={state.session.storageProblem}
+      outlookMoved={outlookMoved}
       notices={state.result.ok ? state.result.evaluation.notices : []}
       commitError={state.commitError}
       saveFailed={state.saveFailed}
@@ -203,7 +290,13 @@ export function AppRouter() {
             <Route
               path="/"
               element={
-                <HomePage session={state.session} result={state.result} onStartOwn={startOwn} />
+                <HomePage
+                  key={baseYear}
+                  session={state.session}
+                  result={state.result}
+                  outlookMoved={outlookMoved}
+                  onStartOwn={startOwn}
+                />
               }
             />
             <Route path="/plan" element={<PlanResume guide={state.session.guide} />} />
@@ -212,9 +305,14 @@ export function AppRouter() {
               path="/review"
               element={
                 <ReviewPage
+                  key={baseYear}
                   session={state.session}
                   result={state.result}
+                  outlookMoved={outlookMoved}
                   onAdopt={adopt}
+                  onDraftChange={(changed) => {
+                    reviewing.current = changed
+                  }}
                   onStartOwn={startOwn}
                 />
               }

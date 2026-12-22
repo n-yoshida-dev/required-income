@@ -698,6 +698,36 @@ describe('車のカード（T8）', () => {
     expect(storedCar()?.payment).toEqual({ type: 'loan', years: 4 })
     expect(screen.getByText('車')).toBeTruthy()
   })
+
+  it('買う年に今年を選ぶと、欄の下に扱いが出て、車の積立が残る（もう持っている扱いにしない。T37）', () => {
+    const today = todayYearMonth(new Date())
+    const thisYear = today.year
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    fireEvent.click(screen.getByRole('button', { name: '車を足す' }))
+    const card = openCard()
+    // 今月が 12 月なら、計算は来年 1 月に買う扱いなので、補足もそれに合わせる
+    const note =
+      today.month === 12
+        ? '今月が12月なので、来年1月に買うとして計算します。もう買ったなら去年を選んでください。'
+        : '今年は12月に買うとして計算します。もう買ったなら去年を選んでください。'
+    const bands = () =>
+      within(within(card).getByRole('list', { name: '車の帯' }))
+        .getAllByRole('listitem')
+        .map((item) => item.firstElementChild?.textContent ?? '')
+
+    fireEvent.change(within(card).getByLabelText(/^買う年/), {
+      target: { value: String(thisYear) },
+    })
+    expect(within(card).getByText(note)).toBeTruthy()
+    expect(bands()).toContain('車の積立')
+
+    fireEvent.change(within(card).getByLabelText(/^買う年/), {
+      target: { value: String(thisYear + 1) },
+    })
+    expect(within(card).queryByText(note)).toBeNull()
+  })
 })
 
 describe('子の費用のカード（T9）', () => {
@@ -1152,5 +1182,99 @@ describe('大学資金・老後資金のカード（T10）', () => {
     expect(card.textContent).toContain('老後資金の積立')
     expect(card.textContent).toContain('家計から足す')
     expect(bandsNamed('老後資金の積立')).toHaveLength(1)
+  })
+})
+
+describe('総点検で見つかった小さい直し（T44）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    window.location.hash = ''
+  })
+  afterEach(() => {
+    cleanup()
+  })
+
+  /** 保存した老後資金のカードの期限 */
+  const storedByYear = () =>
+    (stored().plan.goals as { kind: string; byYear?: number }[]).find(
+      (goal) => goal.kind === 'retirement',
+    )?.byYear
+
+  /** 収入の区分で、本人（年上の大人）の退職の年齢を直す */
+  const setRetirementAge = (age: number) => {
+    showSection('収入')
+    const [input] = screen.getAllByLabelText(/^退職の年齢/)
+    if (input === undefined) throw new Error('退職の年齢の欄が無い')
+    fireEvent.change(input, { target: { value: String(age) } })
+  }
+
+  it('退職の年齢・生まれ年を直すと、直していない老後資金の期限が付いてくる。直した期限は動かさない', () => {
+    render(<AppRouter />)
+    fireEvent.click(screen.getByRole('button', { name: '自分の数字にする' }))
+    showSection('目標')
+    fireEvent.click(screen.getByRole('button', { name: '老後資金を足す' }))
+    const first = storedByYear()
+    if (first === undefined) throw new Error('老後資金のカードが無い')
+
+    setRetirementAge(60)
+    expect(storedByYear()).toBe(first - 5)
+    // 付いてきただけの欄は、既定値のまま
+    expect(stored().touched.some((key) => key.endsWith('.byYear'))).toBe(false)
+
+    showSection('家族')
+    const birth = field('本人の生まれ年')
+    fireEvent.change(birth, { target: { value: String(Number(birth.value) - 1) } })
+    expect(storedByYear()).toBe(first - 6)
+
+    showSection('目標')
+    fireEvent.change(field('使い始める年'), { target: { value: String(first + 1) } })
+    setRetirementAge(63)
+    expect(storedByYear()).toBe(first + 1)
+  })
+
+  it('毎月の収入のカードだけ、月額が手取りだと分かる補足を出す', () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    const note = '税金を引いたあとの手取りの額'
+    fireEvent.click(screen.getByRole('button', { name: '毎月の収入を足す' }))
+    expect(within(openCard()).getByText(note)).toBeTruthy()
+    fireEvent.click(within(openCard()).getByRole('radio', { name: '毎月の支出' }))
+    expect(within(openCard()).queryByText(note)).toBeNull()
+  })
+
+  it.each(['車', '家'])(
+    '%s：買う年が去年なら、計算に使わない「貯まっている額」を出さない',
+    (name) => {
+      const thisYear = todayYearMonth(new Date()).year
+      render(<AppRouter />)
+      startOwnFinished()
+      showSection('目標')
+      fireEvent.click(screen.getByRole('button', { name: `${name}を足す` }))
+      const card = openCard()
+      const saved = () => within(card).queryByLabelText(/^貯まっている額/)
+      const setYear = (year: number) =>
+        fireEvent.change(within(card).getByLabelText(/^買う年/), {
+          target: { value: String(year) },
+        })
+      expect(saved()).not.toBeNull()
+      setYear(thisYear - 1)
+      expect(saved()).toBeNull()
+      setYear(thisYear)
+      expect(saved()).not.toBeNull()
+    },
+  )
+
+  it('家のカードに、住宅ローン控除を入れていないことを出す（借りないなら出さない）', () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    fireEvent.click(screen.getByRole('button', { name: '家を足す' }))
+    const card = openCard()
+    const note = '住宅ローン控除は計算に入れていません'
+    expect(within(card).getByText(note)).toBeTruthy()
+    const price = within(card).getByLabelText<HTMLInputElement>(/^価格/).value
+    fireEvent.change(within(card).getByLabelText(/^頭金/), { target: { value: price } })
+    expect(within(card).queryByText(note)).toBeNull()
   })
 })

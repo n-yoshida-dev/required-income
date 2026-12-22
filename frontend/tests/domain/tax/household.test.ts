@@ -40,6 +40,10 @@ import {
 
 const KAWASAKI = '14130'
 const YOKOHAMA = '14100'
+/** 政令指定都市の区（T38）。札幌市は料率の表があり、静岡市は無い */
+const SAPPORO = '01100'
+const SAPPORO_CHUO = '01101'
+const SHIZUOKA_AOI = '22101'
 
 /** 大人 1 人ぶんを作る。寿命想定は既定で 90 歳 */
 function adult(id: string, birthYear: number, retirementAge = 65, lifeExpectancy = 90): Person {
@@ -556,6 +560,40 @@ describe('householdTaxYear：国保の料率が表に無い自治体', () => {
     })
     expect(result.nationalHealthInsurance?.result.total).toBe(347625)
     expect(result.netIncome).toBe(2260362)
+  })
+
+  it('政令指定都市の区（札幌市中央区）は、市（札幌市）の国保と住民税の表で計算し、概算にならない（T38）', () => {
+    const city = at(runYears(owner(SAPPORO), 2026, 2026), 2026)
+    const ward = at(runYears(owner(SAPPORO_CHUO), 2026, 2026), 2026)
+
+    expect(ward.nationalHealthInsurance).toMatchObject({
+      approximated: false,
+      ratesMunicipality: SAPPORO,
+    })
+    expect(ward.nationalHealthInsurance?.result.total).toBe(
+      city.nationalHealthInsurance?.result.total,
+    )
+    expect(memberOf(ward, 'a1').taxYear.residentTaxNextFiscalYear).toEqual(
+      memberOf(city, 'a1').taxYear.residentTaxNextFiscalYear,
+    )
+    expect(memberOf(ward, 'a1').taxYear.residentTaxNextFiscalYear.municipalityKnown).toBe(true)
+    expect(ward.netIncome).toBe(city.netIncome)
+    // 住んでいる自治体は区のまま返す（利用者が選んだ物を変えない）
+    expect(ward.municipality).toBe(SAPPORO_CHUO)
+  })
+
+  it('料率の表が無い政令指定都市の区（静岡市葵区）は、今までどおり代わりの自治体で概算する', () => {
+    const result = at(runYears(owner(SHIZUOKA_AOI), 2026, 2026), 2026)
+    const fallback = nationalInsurance.nationalHealthInsurance.appDefault.fallbackMunicipalityCode
+
+    expect(result.nationalHealthInsurance).toMatchObject({
+      approximated: true,
+      ratesMunicipality: fallback,
+    })
+    expect(memberOf(result, 'a1').taxYear.residentTaxNextFiscalYear.municipalityKnown).toBe(false)
+    // 表の無い自治体（架空のコード）と同じ額になる
+    const unknown = at(runYears(owner(DUMMY_CITY_FROM), 2026, 2026), 2026)
+    expect(result.netIncome).toBe(unknown.netIncome)
   })
 
   it('代わりの自治体が null の表では例外（黙って別の料率を当てない）', () => {

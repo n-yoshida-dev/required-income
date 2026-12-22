@@ -4,6 +4,7 @@
  * 暮らし・自由入力（T2）と家（T7）と車（T8）と子の費用（T9）と大学資金・老後資金（T10）を帯にする。
  */
 
+import { goalOrderSuffix } from '../goalOrder'
 import { lastNeedYear } from '../need'
 import type {
   AppDefaults,
@@ -98,11 +99,14 @@ export function fundPlanOf(
  * 家賃が終わる月（この月の前まで）。オンの家のカードのうち、いちばん早い買う月。
  * 家のカードが無い・どれもオフなら「ずっと」の終わり。「ずっと」の終わりより後に買うときも、そこで止める
  */
-export function rentUntil(goals: readonly Goal[], ctx: Pick<BandContext, 'until'>): YearMonth {
+export function rentUntil(
+  goals: readonly Goal[],
+  ctx: Pick<BandContext, 'base' | 'until'>,
+): YearMonth {
   let end = ctx.until
   for (const goal of goals) {
     if (goal.kind !== 'home' || !goal.enabled) continue
-    const purchase = homePurchaseMonth(goal)
+    const purchase = homePurchaseMonth(goal, ctx.base)
     if (compareYearMonth(purchase, end) < 0) end = purchase
   }
   return end
@@ -141,6 +145,12 @@ export function expandPlan(
   const ctx = bandContext(plan, defaults, tables)
   return [
     ...livingBands(plan.living, plan.assumptions.inflationRate, ctx, rentUntil(plan.goals, ctx)),
-    ...plan.goals.flatMap((goal) => expandGoal(goal, ctx)),
+    // 車・家が 2 枚以上あるときは帯の名前に順を添える。段の理由は帯の名前だけを出すので、見分けるため（T44）
+    ...plan.goals.flatMap((goal) => {
+      const order = goalOrderSuffix(goal, plan.goals)
+      return expandGoal(goal, ctx).map((band) =>
+        order === '' ? band : { ...band, label: `${band.label}${order}` },
+      )
+    }),
   ]
 }

@@ -64,6 +64,9 @@ export type WorkStyle = 'employee' | 'selfEmployed' | 'notWorking'
 /** 見込みの年収の段（この年からこの年収） */
 export type OutlookStep = { year: Year; annualIncome: Yen }
 
+/** 年が明けて、見込みの段から今の年収に移した 1 人ぶん（SPEC §5。`outlookRollover.ts`） */
+export type OutlookMove = { personId: PersonId; annualIncome: Yen }
+
 /** 子 1 人。進路や塾は子の費用のカード（`ChildCostGoal`）が持つ */
 export type ChildProfile = { id: ChildId; birthYear: Year; birthMonth: Month }
 
@@ -527,7 +530,7 @@ export type SampleChildCostGoalSource = {
 }
 
 /**
- * 見本の車のカード。`purchaseYearsLater` は起点の年から何年後に買うか（買う月はその年の 1 月）。
+ * 見本の車のカード。`purchaseYearsLater` は起点の年から何年後に買うか（買う月は SPEC §2.1。1 年後から先は 1 月、0 年後は 12 月）。
  * `payment` は `'cash'` か `'loan'`（ローンなら `loanYears` が要る）。`replaceEveryYears` は null で買い替えない
  */
 export type SampleCarGoalSource = {
@@ -541,7 +544,7 @@ export type SampleCarGoalSource = {
   saved: number
 }
 
-/** 見本の家のカード。`purchaseYearsLater` は起点の年から何年後に買うか（買う月はその年の 1 月。SPEC §2.1） */
+/** 見本の家のカード。`purchaseYearsLater` は起点の年から何年後に買うか（買う月は SPEC §2.1。1 年後から先は 1 月、0 年後は 12 月） */
 export type SampleHomeGoalSource = {
   id: string
   purchaseYearsLater: number
@@ -599,6 +602,7 @@ export type SolveContext = {
   year: Year
   /** その年の見込みの収入の水準 */
   expected: IncomeLevels
+  /** その年の世帯の設定（扶養に入る大人が年で変わる） */
   taxInput: HouseholdTaxInput
   settings: TaxBridgeSettings
   /** 副業の月額を探す刻み */
@@ -633,7 +637,9 @@ export type StepCause = {
 }
 
 /**
- * 段。要る手取りがほぼ同じ年の集まり。金額はすべて今のお金の価値（物価が 0 なら入れた金額どおり）
+ * 段。要る手取りがほぼ同じで、見込みの手取りで足りるか足りないかが同じ年の集まり（T36）。
+ * 足りない年が続くあいだに見込みがさらに下がれば、そこでも分ける（T41）。
+ * 金額はすべて今のお金の価値（物価が 0 なら入れた金額どおり）
  */
 export type Step = {
   fromYear: Year
@@ -642,15 +648,45 @@ export type Step = {
   peakYear: Year
   /** 要る手取り（年）。段の中の最大 */
   requiredNet: Yen
-  /** 要る世帯年収（額面）。いちばん稼ぐ大人の収入を動かしても届かないとき null */
+  /**
+   * 要る世帯年収（額面）。いちばん稼ぐ大人の収入を動かしても届かないとき null。
+   * 見込みで足りない段では、見込みから上へ探した額（等級の段差の手前にある、見込みより低い解は使わない。T36）
+   */
   requiredGross: Yen | null
+  /**
+   * 要る世帯年収を稼いだときに、要る手取りを払って残る手取り（0 以上。解けない段は 0）。ふつうは探す刻み（1 万円）より小さい。
+   * もう 1 人の収入だけで足りる段などで大きくなり、要る世帯年収 − 要る手取り の全部が税・社会保険ではなくなる（T44）
+   */
+  surplusNet: Yen
   /** 見込みの世帯年収（段の値になった年。段の中の数字はすべてこの年に揃える） */
   expectedGross: Yen
+  /**
+   * 見込みの収入では足りない段か。手取りで比べる（見込みの手取り ＜ 要る手取り。T36）。解けない段も true。
+   * 段は足りる年と足りない年をまたがないので、段の中のどの年も同じ（`groupSteps`）
+   */
+  short: boolean
+  /**
+   * 見込みの段の切り替わりで、見込みの世帯年収が動いて始まった段か（T41）。`fall` は下がった、`recover` は下がったあとに上がった。ほかは null。
+   * `sameRequired` は要る手取りも要る世帯年収も前の段とほぼ同じ（見込みだけが動いた）
+   */
+  expectedChange: ExpectedChange | null
   /** 前の段と比べた理由。金額の大きい順に上限まで。最初の段は空 */
   causes: StepCause[]
   /** 段の値になった年の、目標ごとの内訳 */
   byGoal: { goalId: BandOwner; annual: Yen }[]
 }
+
+/** 見込みの世帯年収の動き（T41） */
+export type ExpectedChange =
+  | {
+      kind: 'fall'
+      sameRequired: boolean
+      /** 下がった年の見込みの世帯年収（今のお金の価値。段の値の年でなく、下がった年の額） */
+      gross: Yen
+      /** 下がったままの最後の年。階段の終わりまで上がらなければ null */
+      untilYear: Year | null
+    }
+  | { kind: 'recover'; sameRequired: boolean }
 
 /** 埋め方 1 つの換算。今と、要る手取りに届く額と、その差 */
 export type IncomeConversion = {
@@ -665,7 +701,7 @@ export type IncomeConversion = {
 }
 
 /**
- * 段 1 つぶんの埋め方の換算（SPEC §3.6）。要る世帯年収が見込みの世帯年収を上回る（解けない段を含む）段だけに作る。
+ * 段 1 つぶんの埋め方の換算（SPEC §3.6）。見込みの収入では足りない（`Step.short`。解けない段を含む）段だけに作る。
  * アプリはどれかを勧めない（D31）。届かない・動かせる人がいない換算は null
  */
 export type StepConversions = {
@@ -677,7 +713,10 @@ export type StepConversions = {
   mainJob: IncomeConversion | null
   /** いちばん稼ぐ大人の副業なら（月額の所得） */
   sideJob: IncomeConversion | null
-  /** もう 1 人の大人の本業を上げるなら（年額）。大人が 1 人、もう 1 人が働いていない・退職したときは null */
+  /**
+   * もう 1 人の大人（いちばん稼ぐ大人でない方。大人の 2 人目とは限らず、本人のこともある。SPEC §0）の本業を上げるなら（年額）。
+   * 大人が 1 人、もう 1 人が働いていない・退職したときは null
+   */
   otherAdult: IncomeConversion | null
 }
 
@@ -712,8 +751,21 @@ export type Notice =
   | { kind: 'municipalityApproximated'; municipality: MunicipalityCode }
   /** いちばん稼ぐ大人の収入を探索の上限まで上げても、要る手取りに届かない段 */
   | { kind: 'unsolvableStep'; fromYear: Year; toYear: Year }
-  /** 使う月が起点の月か過ぎている一度きりの出費（帯が出ない） */
+  /**
+   * 大人が全員「働いていない」ので、要る年収を出せない（T43。`unsolvableStep` の代わりに 1 つだけ出す）。
+   * 副業の所得だけで足りている計画と、全員が退職の年齢を過ぎている計画には出さない。
+   * `adults` は大人の人数（1 人の世帯に「大人がみな」と言わないため）
+   */
+  | { kind: 'noWorker'; adults: number }
+  /**
+   * 階段の終わり（最初に退職する人の前年 `lastYear`）より後に始まる・使う目標（T43。`beyondRetirement.ts`）。
+   * その先の費用は要る手取りに入っていない。`partly` は、積立など階段の年に入っている分もあるとき true
+   */
+  | { kind: 'beyondRetirement'; goalId: GoalId; lastYear: Year; partly: boolean }
+  /** 使う月が過ぎている一度きりの出費（帯が出ない） */
   | { kind: 'onceGoalPast'; goalId: GoalId; name: string }
+  /** 使う月が起点の月（今月）の一度きりの出費（積み立てる月が無く、帯が出ない。T44） */
+  | { kind: 'onceGoalThisMonth'; goalId: GoalId; name: string }
   /** 使う月まで少ししかない一度きりの出費（積立の月額が大きくなり、今の段を押し上げる） */
   | { kind: 'onceGoalSoon'; goalId: GoalId; name: string; monthsLeft: number }
   /** 要る手取りが負の年（収入の帯が支出を上回る） */
@@ -746,6 +798,16 @@ export type Notice =
     }
   /** 大学資金のカードで、児童手当（と貯まっている額）だけで目標額に届く（家計から足す額は 0） */
   | { kind: 'allowanceCovers'; goalId: GoalId; withSaved: boolean }
+  /**
+   * 大学資金・老後資金を使う月まで少ししかないのに、家計から足す積立が残っている（`homeSavingSoon` と同じ考え方）。
+   * 使う時期を動かせるのは老後資金だけなので、`fund` で文を分ける
+   */
+  | {
+      kind: 'fundSavingSoon'
+      goalId: GoalId
+      fund: 'university' | 'retirement'
+      monthsLeft: number
+    }
   /** 大学資金・老後資金のカードの期限（使う月）が起点の月か過ぎている（帯が出ない） */
   | { kind: 'fundDeadlinePast'; goalId: GoalId }
 
@@ -757,9 +819,12 @@ export type Evaluation = {
   steps: Step[]
   /** 今の世帯年収（起点の年の見込み。本業 ＋ 副業の所得） */
   currentGross: Yen
-  /** 要る世帯年収が今の世帯年収を初めて上回る段。解けない段も上回るとみなす。無ければ null */
+  /**
+   * 次の段：要る世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`Step.short`。手取りで比べる）の、最初の段。
+   * 解けない段も入る（T36）。無ければ null
+   */
   nextStep: Step | null
-  /** 段ごとの埋め方の換算（要る世帯年収が見込みの世帯年収を上回る段だけ） */
+  /** 段ごとの埋め方の換算（見込みの収入では足りない段だけ。`Step.short`） */
   conversions: StepConversions[]
   notices: Notice[]
 }
@@ -774,7 +839,7 @@ export type StepGross = Pick<Step, 'fromYear' | 'toYear' | 'peakYear' | 'require
 /**
  * いちばん高い段の要る世帯年収（今のお金の価値）。
  * `unsolvable`：どこかの段が解けない（解けない段はどの金額より高いとみなす。SPEC §3.9 の「次の段」と同じ扱い）／
- * `noSteps`：階段に出す年が無い（働く大人が全員すでに退職の年齢）
+ * `noSteps`：階段に出す年が無い（最初に退職する人がすでに退職の年齢）
  */
 export type PeakGross =
   { kind: 'solved'; gross: Yen } | { kind: 'unsolvable' } | { kind: 'noSteps' }

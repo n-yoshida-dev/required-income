@@ -3,13 +3,15 @@
  *
  * 上から：目標ごとの年額（大きい順。収入の帯は負）→ 1年にかかるお金（要る手取り）→ ＋ 引かれる税金・社会保険 → 要る年収
  * → 見込みの年収と足りない額 → 埋め方の換算（見込みで届かない段だけ。T17）。
- * 数字は `evaluate` の結果をそのまま出す。税・社会保険は「要る年収 − 要る手取り」の引き算だけ。
+ * 数字は `evaluate` の結果をそのまま出す。税・社会保険は「要る年収 − 要る手取り − 残る手取り」の引き算だけ。
+ * 残る手取り（税でない余り）は、1 万円以上あるときだけ別の行にする（T44）。
  */
 
+import type { PersonId } from '../../domain/types'
 import type { BandOwner, Step, StepConversions } from '../../domain/plan/types'
 import { formatYearRange, manNumber } from '../shared/format'
 import { conversionRows } from './conversionRows'
-import { BREAKDOWN_WORDS } from './nextStepText'
+import { BREAKDOWN_WORDS, unsolvedWord } from './nextStepText'
 import { apportionMan, roundMan } from '../shared/displayMan'
 
 type Props = {
@@ -18,12 +20,19 @@ type Props = {
   conversions: StepConversions | null
   /** 帯の持ち主の id → 名前 */
   names: ReadonlyMap<BandOwner, string>
+  /** 先頭の大人（本人）の id。換算の行の呼び方（本人・パートナー）を決める（T35）。大人がいなければ null */
+  selfId: PersonId | null
+  /** 働く大人がいない計画か（「見直す」の案だけ。解けない段を「出せない」と言う。T43） */
+  noWorker?: boolean
 }
 
 /** 要る年収のそばに置く断り書き（SPEC §3.6・§3.7） */
 const GROSS_NOTE = 'いちばん稼ぐ人の収入を上げた場合'
+/** 残る手取りを行に出す最小の額（円） */
+const SURPLUS_ROW_MIN = 10000
+
 /** 段の内訳 */
-export function StepBreakdown({ step, conversions, names }: Props) {
+export function StepBreakdown({ step, conversions, names, selfId, noWorker = false }: Props) {
   const sorted = [...step.byGoal].sort((a, b) => b.annual - a.annual)
   // 画面の万円どうしで足し引きが合うように、見せる値にそろえる（displayMan.ts の決まり）
   const shownRows = apportionMan(
@@ -33,10 +42,13 @@ export function StepBreakdown({ step, conversions, names }: Props) {
   const rows = sorted.map((row, index) => ({ goalId: row.goalId, yen: shownRows[index] ?? 0 }))
   const net = roundMan(step.requiredNet)
   const gross = step.requiredGross === null ? null : roundMan(step.requiredGross)
+  // 1 万円未満の残りは、年収を 1 万円刻みで探すために出る端数なので、行にしない
+  const surplus = step.surplusNet < SURPLUS_ROW_MIN ? 0 : roundMan(step.surplusNet)
   const expected = roundMan(step.expectedGross)
-  const short = step.requiredGross === null || step.requiredGross > step.expectedGross
+  // 足りるかは段が持つ（見込みの手取りと要る手取りで比べた結果。T36）。図の足りない色と同じ物を使う
+  const short = step.short
   const lack = gross === null ? 0 : gross - expected
-  const fills = short ? conversionRows(conversions) : []
+  const fills = short ? conversionRows(conversions, selfId) : []
 
   return (
     <section
@@ -71,7 +83,13 @@ export function StepBreakdown({ step, conversions, names }: Props) {
         {gross === null ? null : (
           <li>
             <span>{BREAKDOWN_WORDS.tax}</span>
-            <Man yen={gross - net} />
+            <Man yen={gross - net - surplus} />
+          </li>
+        )}
+        {gross === null || surplus === 0 ? null : (
+          <li>
+            <span>{BREAKDOWN_WORDS.surplus}</span>
+            <Man yen={surplus} />
           </li>
         )}
         <li className="breakdown__gross">
@@ -79,7 +97,7 @@ export function StepBreakdown({ step, conversions, names }: Props) {
             {BREAKDOWN_WORDS.gross}
             <span className="breakdown__note">{GROSS_NOTE}</span>
           </span>
-          {gross === null ? <span>{BREAKDOWN_WORDS.unreachable}</span> : <Man yen={gross} />}
+          {gross === null ? <span>{unsolvedWord(noWorker)}</span> : <Man yen={gross} />}
         </li>
       </ul>
 

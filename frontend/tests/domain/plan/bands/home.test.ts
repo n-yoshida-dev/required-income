@@ -6,7 +6,7 @@ import {
   homeUpfrontCost,
 } from '../../../../src/domain/plan/bands/home'
 import { yearlyNeeds } from '../../../../src/domain/plan/need'
-import type { Band, HomeGoal, LifePlan } from '../../../../src/domain/plan/types'
+import type { Band, HomeGoal, LifePlan, YearMonth } from '../../../../src/domain/plan/types'
 import { yearMonth } from '../../../../src/domain/plan/yearMonth'
 import { monthlyLoanPayment } from '../../../../src/domain/expense/loan'
 import { defaults, makePlan, tables } from '../planFixtures'
@@ -164,20 +164,69 @@ describe('homeBands：ローンの年数の端', () => {
   })
 })
 
-describe('homeBands：買う年が起点の年・過去', () => {
-  it('起点の年の 1 月が起点と同じ（1 月起点で今年買う）なら、積立は出さず、返済と修繕と税は起点から', () => {
-    const bands = bandsOf(home({ purchaseYear: 2031 }))
-    expect(bands.map((b) => b.label)).toEqual(['返済', '修繕と税'])
-    expect(bands[0]?.from).toEqual(yearMonth(2031, 1))
-    expect(bands[1]?.from).toEqual(yearMonth(2031, 1))
+describe('homeBands：買う年が起点の年（今年）。T37', () => {
+  /** 起点を変えた計画で家の帯を出す */
+  const bandsAt = (goal: HomeGoal, base: YearMonth) =>
+    homeBands(goal, bandContext(planWith(goal, { baseYearMonth: base }), defaults, tables))
+
+  it('起点が 1 月：今年の 12 月に買うとみなし、1〜11 月の 11 か月で頭金と諸費用を貯める', () => {
+    const goal = home({ purchaseYear: 2031 })
+    const bands = bandsOf(goal)
+    const upfront = homeUpfrontCost(goal, CLOSING)
+    expect(bands.map((b) => b.label)).toEqual(['頭金と諸費用の積立', '返済', '修繕と税'])
+    expect(bands[0]).toMatchObject({
+      monthly: Math.ceil(upfront / 11),
+      from: yearMonth(2031, 1),
+      to: yearMonth(2031, 12),
+    })
+    expect(bands[1]?.from).toEqual(yearMonth(2031, 12))
+    expect(bands[2]?.from).toEqual(yearMonth(2031, 12))
   })
 
-  it('起点が年の途中で、買う年が起点の年なら「もう買った」扱い：積立は出さず、返済はその年の 1 月から、修繕と税は起点から', () => {
+  it('起点が年の途中（7 月）：もう買った扱いにせず、7〜11 月の 5 か月で貯める。家賃は 12 月の前まで', () => {
     const goal = home({ purchaseYear: 2031 })
     const plan = planWith(goal, { baseYearMonth: yearMonth(2031, 7) })
     const bands = homeBands(goal, bandContext(plan, defaults, tables))
+    expect(bands.map((b) => b.label)).toEqual(['頭金と諸費用の積立', '返済', '修繕と税'])
+    expect(bands[0]).toMatchObject({
+      monthly: Math.ceil(homeUpfrontCost(goal, CLOSING) / 5),
+      from: yearMonth(2031, 7),
+      to: yearMonth(2031, 12),
+    })
+    expect(bands[1]?.from).toEqual(yearMonth(2031, 12))
+    expect(byLabel(expandPlan(plan, defaults, tables), '家賃')[0]?.to).toEqual(yearMonth(2031, 12))
+  })
+
+  it('起点が 12 月：翌年の 1 月に買うとみなし、今月の 1 か月で貯める（代金が消えない）', () => {
+    const goal = home({ purchaseYear: 2031 })
+    const bands = bandsAt(goal, yearMonth(2031, 12))
+    expect(bands[0]).toMatchObject({
+      label: '頭金と諸費用の積立',
+      monthly: homeUpfrontCost(goal, CLOSING),
+      from: yearMonth(2031, 12),
+      to: yearMonth(2032, 1),
+    })
+    expect(byLabel(bands, '返済')[0]?.from).toEqual(yearMonth(2032, 1))
+  })
+
+  it('起点が年の途中で、買う年が翌年なら、今までどおり翌年の 1 月に買う', () => {
+    const goal = home({ purchaseYear: 2032 })
+    const bands = bandsAt(goal, yearMonth(2031, 7))
+    expect(bands[0]).toMatchObject({
+      label: '頭金と諸費用の積立',
+      monthly: Math.ceil(homeUpfrontCost(goal, CLOSING) / 6),
+      to: yearMonth(2032, 1),
+    })
+  })
+})
+
+describe('homeBands：買う年が過去', () => {
+  it('起点が年の途中で、買う年が去年なら「もう買った」扱い：積立は出さず、返済は去年の 12 月から、修繕と税は起点から', () => {
+    const goal = home({ purchaseYear: 2030 })
+    const plan = planWith(goal, { baseYearMonth: yearMonth(2031, 7) })
+    const bands = homeBands(goal, bandContext(plan, defaults, tables))
     expect(bands.map((b) => b.label)).toEqual(['返済', '修繕と税'])
-    expect(bands[0]?.from).toEqual(yearMonth(2031, 1))
+    expect(bands[0]?.from).toEqual(yearMonth(2030, 12))
     expect(bands[1]?.from).toEqual(yearMonth(2031, 7))
     // 家賃の帯は出ない（買う月が起点より前）
     expect(byLabel(expandPlan(plan, defaults, tables), '家賃')).toEqual([])
@@ -188,14 +237,27 @@ describe('homeBands：買う年が起点の年・過去', () => {
     const plan = planWith(goal)
     const bands = expandPlan(plan, defaults, tables)
     const [repayment] = byLabel(bands, '返済')
-    expect(repayment?.from).toEqual(yearMonth(2020, 1))
-    expect(repayment?.to).toEqual(yearMonth(2035, 1))
+    // 過去の年に買った家は、その年の 12 月に買ったとみなす（T37。今年買う家と同じ月）
+    expect(repayment?.from).toEqual(yearMonth(2020, 12))
+    expect(repayment?.to).toEqual(yearMonth(2035, 12))
     const homeAnnual = (year: number) =>
       yearlyNeeds(bands, plan.baseYearMonth, 2036)
         .find((y) => y.year === year)
         ?.byGoal.find((g) => g.goalId === 'goal-home')?.annual
     expect(homeAnnual(2034)).toBe(((repayment?.monthly ?? 0) + 20000) * 12)
-    expect(homeAnnual(2035)).toBe(20000 * 12)
+    expect(homeAnnual(2035)).toBe((repayment?.monthly ?? 0) * 11 + 20000 * 12)
+    expect(homeAnnual(2036)).toBe(20000 * 12)
+  })
+
+  it('今年買うとして入れた家は、年をまたいで去年になっても、返済の始まりが 12 月のまま', () => {
+    const goal = home({ purchaseYear: 2031 })
+    const repaymentFrom = (base: YearMonth) =>
+      byLabel(
+        homeBands(goal, bandContext(planWith(goal, { baseYearMonth: base }), defaults, tables)),
+        '返済',
+      )[0]?.from
+    expect(repaymentFrom(yearMonth(2031, 6))).toEqual(yearMonth(2031, 12))
+    expect(repaymentFrom(yearMonth(2032, 1))).toEqual(yearMonth(2031, 12))
   })
 
   it('買う月が階段の終わりより後なら、修繕と税の帯は出ない', () => {

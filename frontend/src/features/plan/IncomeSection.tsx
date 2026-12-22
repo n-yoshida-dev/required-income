@@ -151,7 +151,7 @@ function OutlookSteps({
   return (
     <div className="plan__outlook">
       {adult.outlookSteps.map((step, index) => (
-        // 今年以前の段は計算に使われない（今の年収は年収の欄が持つ）。消さずに薄く出す
+        // 今年以前の年を入れた段は計算に使われない（今の年収は年収の欄が持つ）。消さずに薄く出す
         <div key={index} className={step.year <= base.year ? 'plan__row is-past' : 'plan__row'}>
           <IntegerField
             label="この年から"

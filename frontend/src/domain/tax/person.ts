@@ -50,7 +50,7 @@ export type PersonTaxInput = {
   /** 住民税の課税地（1 月 1 日時点の住所地） */
   municipalityCode: MunicipalityCode
   personal: PersonalDeductionContext
-  /** 給与。会社員でなければ null（会社の社会保険は給与がある人だけに掛かる） */
+  /** 給与。会社の社会保険に入っていなければ null。額面 0 円なら、入ったまま保険料は 0 円 */
   employment: { pay: EmploymentPay; bonusPaymentCount: number } | null
   /** 事業所得（収入 − 経費。青色申告特別控除前。赤字は負）。事業として申告する副業はここに足す */
   businessProfit: Yen

@@ -228,9 +228,18 @@ describe('見直す（T12）', () => {
     render(
       <MemoryRouter>
         <ReviewPage
-          session={{ plan, origin: 'saved', touched: [], storageProblem: null, guide: null }}
+          session={{
+            plan,
+            origin: 'saved',
+            touched: [],
+            storageProblem: null,
+            guide: null,
+            outlookMoves: [],
+          }}
           result={result}
+          outlookMoved={null}
           onAdopt={() => ({ ok: true, saved: true })}
+          onDraftChange={() => undefined}
           onStartOwn={() => undefined}
         />
       </MemoryRouter>,

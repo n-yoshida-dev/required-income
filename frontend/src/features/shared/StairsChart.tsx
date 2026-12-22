@@ -23,13 +23,21 @@ type Props = {
    * 「ながめる」は渡さない
    */
   compare?: readonly Step[]
+  /** 解けない段の読み上げの言葉。既定は「届かない」 */
+  unsolvedLabel?: string
 }
 
 /** CSS の変数を style に渡すための型 */
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 /** 階段の図 */
-export function StairsChart({ steps, selectedIndex, onSelect, compare = [] }: Props) {
+export function StairsChart({
+  steps,
+  selectedIndex,
+  onSelect,
+  compare = [],
+  unsolvedLabel = '届かない',
+}: Props) {
   const {
     bars,
     profilePath,
@@ -72,7 +80,7 @@ export function StairsChart({ steps, selectedIndex, onSelect, compare = [] }: Pr
         if (step === undefined) return null
         const label =
           step.requiredGross === null
-            ? `${formatYearRange(step.fromYear, step.toYear)} 届かない`
+            ? `${formatYearRange(step.fromYear, step.toYear)} ${unsolvedLabel}`
             : `${formatYearRange(step.fromYear, step.toYear)} ${formatMan(step.requiredGross)}`
         const vars: Vars = {
           '--x': bar.x,

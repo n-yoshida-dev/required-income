@@ -30,8 +30,8 @@ export function planIssues(plan: LifePlan): PlanIssues {
     if (adult.birthYear > baseYear) {
       issues.set(touchedKey('adults', adult.id, 'birthYear'), '今年より後の年です')
     }
-    // 今年以前の見込みは計算に使われない（`expectedMainIncome` が起点の年以前の段を無視する）だけなので、止めない。
-    // 来年の見込みを入れて保存した計画が、年が明けて開くと保存できなくなるのを防ぐ。画面では薄く出す
+    // 今年以前の見込みは計算に使われない（`expectedMainIncome` が起点の年以前の段を無視する）だけなので、止めない。画面では薄く出す。
+    // 保存した来年の見込みは、年が明けて開いたときに今の年収へ移るので（`domain/plan/outlookRollover.ts`）、ここに残るのは今年以前の年を入れた行だけ
     const years = adult.outlookSteps.map((step) => step.year)
     if (new Set(years).size !== years.length) {
       issues.set(touchedKey('adults', adult.id, 'outlookSteps'), '同じ年が 2 つあります')

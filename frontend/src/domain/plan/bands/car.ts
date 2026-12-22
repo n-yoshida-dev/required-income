@@ -1,7 +1,7 @@
 /**
  * 車のカード → 帯（SPEC §3.2 の `car`）。
  *
- * 買う月は `purchaseYear` の 1 月とみなす（SPEC §2.1）。
+ * 買う月は `purchaseMonthOf` が決める（SPEC §2.1。先の年は 1 月、今年と過去の年は 12 月）。
  *
  * - 現金：「車の積立」`saving`。起点から買う月の前まで（預金。利回りなし）。（価格 − すでに貯まっている額）を残りの月で割り、1 円未満は切り上げる
  * - ローン：「返済」`payment`。買う月から `payment.years` 年のあいだ。借りる額は価格の全部、金利はアプリの既定値の車のローンの金利、
@@ -23,8 +23,8 @@
 import { monthlyLoanPayment } from '../../expense/loan'
 import { roundYen } from '../../money'
 import type { Band, BandContext, CarGoal, Rate, YearMonth, Yen } from '../types'
-import { addMonths, compareYearMonth, laterOf, monthsBetween, startOfYear } from '../yearMonth'
-import { assertNonNegativeYen, makeBand } from './band'
+import { addMonths, compareYearMonth, laterOf, monthsBetween } from '../yearMonth'
+import { assertNonNegativeYen, makeBand, purchaseMonthOf } from './band'
 import { inflatedBands } from './inflation'
 
 /**
@@ -38,14 +38,14 @@ export const CAR_BAND_LABELS = {
   nextCar: '次の車の積立',
 } as const
 
-/** 買う月（`purchaseYear` の 1 月） */
-export function carPurchaseMonth(goal: Pick<CarGoal, 'purchaseYear'>): YearMonth {
-  return startOfYear(goal.purchaseYear)
+/** 買う月（先の年は 1 月、今年と過去の年は 12 月。`purchaseMonthOf`） */
+export function carPurchaseMonth(goal: Pick<CarGoal, 'purchaseYear'>, base: YearMonth): YearMonth {
+  return purchaseMonthOf(goal.purchaseYear, base)
 }
 
 /** 買う月が起点の月以前か（もう持っている） */
 export function carAlreadyOwned(goal: Pick<CarGoal, 'purchaseYear'>, base: YearMonth): boolean {
-  return compareYearMonth(carPurchaseMonth(goal), base) <= 0
+  return compareYearMonth(carPurchaseMonth(goal, base), base) <= 0
 }
 
 /**
@@ -98,7 +98,7 @@ export function carBands(goal: CarGoal, ctx: BandContext): Band[] {
   if (!Number.isFinite(carLoanRate) || carLoanRate < 0) {
     throw new RangeError(`車のローンの金利は 0 以上の数で指定してください: ${carLoanRate}`)
   }
-  const purchase = carPurchaseMonth(goal)
+  const purchase = carPurchaseMonth(goal, ctx.base)
   const bands: Band[] = []
 
   if (goal.payment.type === 'cash') {

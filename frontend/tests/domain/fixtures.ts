@@ -24,6 +24,8 @@ import residentTaxJson from '../../src/data/tax/resident-tax.json'
 import schoolCostJson from '../../src/data/education/school-cost.json'
 import socialInsuranceJson from '../../src/data/tax/social-insurance.json'
 import universityCostJson from '../../src/data/education/university-cost.json'
+import municipalityCodesJson from '../../src/data/municipality/codes.json'
+import { buildDesignatedCityWardTable } from '../../src/domain/designatedCityWard'
 import type {
   ChildAllowanceTable,
   ChildcareTable,
@@ -172,6 +174,7 @@ export const masterTables: MasterTables = {
   socialInsurance,
   residentTax,
   nationalInsurance,
+  designatedCityWards: buildDesignatedCityWardTable(municipalityCodesJson.values),
 }
 
 /**
@@ -201,7 +204,7 @@ export const sampleInput: TaxTestInput = {
       universityType: 'privateHumanities',
       cramSchoolPeriods: [
         { fromGrade: 4, toGrade: 6, monthlyFee: 55000 },
-        { fromGrade: 11, toGrade: 12, monthlyFee: 48000 },
+        { fromGrade: 11, toGrade: 12, monthlyFee: 45000 },
       ],
     },
     {

@@ -1,7 +1,8 @@
 /**
  * 開いたときの計画を決めて、計算する（SPEC §4.1・§5）。React に依存しない形にして、単体テストで確かめる。
  *
- * - 保存があれば、その計画に今日の年月を起点として足す（起点は保存しない）。直していない住宅ローン金利は今の既定値に合わせる
+ * - 保存があれば、その計画に今日の年月を起点として足す（起点の年月は計画の中に保存しない）。直していない住宅ローン金利は今の既定値に合わせる
+ * - 保存した年から年が明けていれば、過ぎた見込みの段を今の年収に移し、知らせを持たせる（T40）
  * - 保存が無ければ見本の世帯。壊れていても、今の版で計算できなくても、保存を消さずに見本の世帯で開き、そのことを知らせる
  * - `evaluate` が契約違反で投げる `RangeError` は受け止めて、画面に出す理由にする。ほかの例外は投げ直す
  */
@@ -9,9 +10,12 @@
 import { appDefaults, planTables, sampleHousehold } from '../data/appData'
 import { sampleLifePlan, syncChildCostGoals } from '../domain/plan/defaults'
 import { evaluate } from '../domain/plan/evaluate'
-import type { Evaluation, LifePlan, YearMonth } from '../domain/plan/types'
+import { rolloverOutlook } from '../domain/plan/outlookRollover'
+import type { Evaluation, LifePlan, OutlookMove, Year, YearMonth } from '../domain/plan/types'
+import { canEarnIn } from '../domain/plan/taxBridge'
 import { yearMonth } from '../domain/plan/yearMonth'
 import { startGuide, type Guide } from '../features/plan/guide'
+import { touchedKey, withTouched } from '../features/plan/touched'
 import {
   clearPlanV2,
   loadPlanV2,
@@ -37,6 +41,11 @@ export type PlanSession = {
    * 「自分の数字にする」で始まり、最後のボタンで外れる
    */
   guide: Guide | null
+  /**
+   * 年が明けて今の年収に移した見込み（T40。知らせに出す）。無ければ空。
+   * 知らせを閉じる（`confirmOutlookMoves`）か、その人の年収・働き方を直す（`remainingMoves`）と外れる
+   */
+  outlookMoves: OutlookMove[]
 }
 
 /**
@@ -78,13 +87,12 @@ export function browserStorage(): PlanStorageV2 & PlanStorageV2Remover {
 export function openPlanSession(storage: PlanStorageV2, today: YearMonth): PlanSession {
   const loaded = loadPlanV2(storage)
   if (loaded.kind === 'loaded') {
-    const plan = withChildCostGoals(
+    const opened = withChildCostGoals(
       withCurrentMortgageDefault({ ...loaded.plan, baseYearMonth: today }, loaded.touched),
     )
     return {
-      plan,
+      ...withOutlookMoved(opened, loaded.savedYear, loaded.touched),
       origin: 'saved',
-      touched: loaded.touched,
       storageProblem: null,
       guide: loaded.guide,
     }
@@ -93,6 +101,89 @@ export function openPlanSession(storage: PlanStorageV2, today: YearMonth): PlanS
     today,
     loaded.kind === 'broken' ? { kind: 'unreadable', reason: loaded.reason } : null,
   )
+}
+
+/**
+ * 年が明けて過ぎた見込みの段を今の年収に移し、印と知らせを付ける（T40。SPEC §5「年が明けたときの見込み」）。
+ *
+ * - 保存は書き換えない（次に何かを保存するときに、移した結果が `savedYear` と一緒に書かれる）。
+ *   それまでは開くたびに同じ保存から同じ結果を作るので、2 回移されず、知らせも残る
+ * - 移した年収には直した印を付ける（本人が見込みに入れた値で、既定値ではないため）
+ * - 知らせるのは、今の年に働いていて（退職の年を過ぎた人は計算で 0 になる）、額が変わった人だけ
+ */
+function withOutlookMoved(
+  opened: LifePlan,
+  savedYear: Year,
+  touched: string[],
+): Pick<PlanSession, 'plan' | 'touched' | 'outlookMoves'> {
+  const { plan, moves } = rolloverOutlook(opened, savedYear)
+  return {
+    plan,
+    touched: moves.reduce(
+      (marks, move) => withTouched(marks, touchedKey('adults', move.personId, 'annualIncome')),
+      touched,
+    ),
+    outlookMoves: moves.filter((move) => {
+      const before = opened.adults.find((adult) => adult.id === move.personId)
+      return (
+        before !== undefined &&
+        canEarnIn(before, plan.baseYearMonth.year) &&
+        before.annualIncome !== move.annualIncome
+      )
+    }),
+  }
+}
+
+/**
+ * 直したあとの計画（`after`）でもまだ言える知らせだけを残す。
+ * その人の年収を直した・働き方を変えた（年収と所得で言葉も変わる）・退職の年を過ぎた形にした・その人を外したら、言わなくする
+ */
+export function remainingMoves(
+  moves: readonly OutlookMove[],
+  before: LifePlan,
+  after: LifePlan,
+): OutlookMove[] {
+  return moves.filter((move) => {
+    const was = before.adults.find((adult) => adult.id === move.personId)
+    const now = after.adults.find((adult) => adult.id === move.personId)
+    return (
+      now !== undefined &&
+      now.workStyle === was?.workStyle &&
+      now.annualIncome === move.annualIncome &&
+      canEarnIn(now, after.baseYearMonth.year)
+    )
+  })
+}
+
+/**
+ * 画面を開いたまま年をまたいで前に戻ったとき、開くときと同じ手順で保存から作り直す（T40）。作り直さないなら null。
+ *
+ * - 今日の年が起点の年より後のときだけ作り直す（月だけの違いでは作り直さない。端末の時計が前の年に戻ったときに作り直すと、
+ *   前の年を起点に保存され、時計が正しくなったとき、本人が直した今の年収に過ぎた段が勝つ）
+ * - 自分の計画だったのに、保存が読めない・消えていて見本になるなら作り直さない（画面にある計画を見本に置き換えないため）
+ *
+ * まだ保存していない入力があるかは、呼ぶ前に画面が確かめる
+ */
+export function reopenInNewYear(
+  session: PlanSession,
+  storage: PlanStorageV2,
+  today: YearMonth,
+): { session: PlanSession; result: EvaluationResult } | null {
+  if (today.year <= session.plan.baseYearMonth.year) return null
+  const reopened = openAndEvaluate(storage, today)
+  if (session.origin === 'saved' && reopened.session.origin === 'sample') return null
+  return reopened
+}
+
+/**
+ * 年が明けて移した見込みの知らせを閉じる：移した結果を保存し、次に開いたときに知らせないようにする。
+ * 端末に書けなければ false（画面が知らせる。次に開くと、同じ保存からもう一度移して知らせる）
+ */
+export function confirmOutlookMoves(
+  session: Pick<PlanSession, 'plan' | 'touched' | 'guide'>,
+  storage: PlanStorageV2,
+): boolean {
+  return savePlanV2(session.plan, session.touched, storage, session.guide)
 }
 
 /** 住宅ローン金利の欄の直した印（`features/plan/touched.ts` の書き方） */
@@ -160,6 +251,7 @@ function sampleSession(today: YearMonth, storageProblem: StorageProblem | null):
     touched: [],
     storageProblem,
     guide: null,
+    outlookMoves: [],
   }
 }
 
@@ -181,6 +273,7 @@ export function startOwnPlan(session: PlanSession): PlanSession {
     touched: [],
     storageProblem: null,
     guide: startGuide(),
+    outlookMoves: [],
   }
 }
 

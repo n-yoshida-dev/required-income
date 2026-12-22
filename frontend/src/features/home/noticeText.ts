@@ -5,6 +5,7 @@
 
 import type { BandOwner, Notice } from '../../domain/plan/types'
 import { formatMan } from '../shared/format'
+import { chooseWorkStart } from './homeStart'
 
 type NisaNotice = Extract<Notice, { kind: 'nisaLimit' }>
 
@@ -78,8 +79,14 @@ export function noticeText(notice: Notice, names?: ReadonlyMap<BandOwner, string
       return '国保の料率が無い自治体のため、ほかの自治体の料率で概算しています'
     case 'unsolvableStep':
       return `${notice.fromYear}〜${notice.toYear}年は、収入を上げても届きません`
+    case 'noWorker':
+      return chooseWorkStart(notice.adults).sentence
+    case 'beyondRetirement':
+      return `${nameOf(notice.goalId)}${notice.lastYear}年までの計算なので${notice.partly ? '、そのあとの分は' : ''}入っていません`
     case 'onceGoalPast':
       return `「${notice.name}」の使う月が過ぎています`
+    case 'onceGoalThisMonth':
+      return `「${notice.name}」は今月使うので、計算に入れていません`
     case 'onceGoalSoon':
       return `「${notice.name}」まであと${notice.monthsLeft}か月。貯まっている額を入れるか、時期をずらすと下がります`
     case 'negativeNeed':
@@ -90,12 +97,15 @@ export function noticeText(notice: Notice, names?: ReadonlyMap<BandOwner, string
       return `車を買う月まであと${notice.monthsLeft}か月。貯まっている額を入れるか、買う年をずらすと下がります`
     case 'homeLoanHeavy':
       return notice.ratio === null
-        ? `家を買う年の見込みの年収が 0 円で、借りられないことがあります`
+        ? `家を買うときの見込みの年収が 0 円で、借りられないことがあります`
         : `借りる額が年収の${notice.ratio.toFixed(1)}倍で、目安の${notice.limit}倍を超えています。借りられないことがあります`
     case 'nisaLimit':
       return `${nameOf(notice.goalId)}${nisaName(notice)}：${notice.limit === 'annual' ? annualPhrase(notice) : lifetimePhrase(notice)}を超えます`
     case 'allowanceCovers':
       return `${nameOf(notice.goalId)}児童手当${notice.withSaved ? 'と貯まっている額' : ''}だけで届きます`
+    case 'fundSavingSoon':
+      // 大学は使う月が子の年齢で決まるので、時期をずらす話はしない
+      return `${nameOf(notice.goalId)}使う月まであと${notice.monthsLeft}か月。貯まっている額を入れる${notice.fund === 'retirement' ? 'か、使い始める年をずらす' : ''}と下がります`
     case 'fundDeadlinePast':
       return `${nameOf(notice.goalId)}使う時期が過ぎているので、計算に入れていません`
   }

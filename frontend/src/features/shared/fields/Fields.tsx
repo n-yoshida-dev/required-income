@@ -6,7 +6,8 @@
  * 値と `onChange` を受け取るだけの形に書き直した。
  *
  * - 値は domain と同じ単位（円・小数の割合）で受け取り、見せるときだけ万円や % に直す
- * - 読めない・範囲の外の入力は、外へ渡さずに欄の下に理由を出す（保存の前に止める）
+ * - 読めない・範囲の外の入力は、外へ渡さずに欄の下に理由を出す（保存の前に止める）。
+ *   そのあいだ外へ渡す値は、欄に入ったときの値に戻す。空や読めない字のまま離れたら、欄の字もその値に戻す（T34）
  * - `touched` が false の欄は「既定値のまま」として見分けられるようにする（`is-default`）
  */
 
@@ -120,11 +121,25 @@ function NumberField({
   const [error, setError] = useState<string | null>(null)
   // 自分が最後に外へ渡した値。これと違う値が来たら、外から変えられたということ
   const [synced, setSynced] = useState(value)
+  // 欄に入ったときの値。消している途中（空・読めない字）は、計算と保存をこの値に戻す（T34）
+  const [startValue, setStartValue] = useState(value)
   if (!Object.is(value, synced)) {
     // 描画の途中で前回の値と比べて作り直す（effect で setState すると描画が二重になる）
     setSynced(value)
+    setStartValue(value)
     setText(formatForEdit(value, rule))
     setError(null)
+  }
+
+  /**
+   * 受け付けない入力のあいだは、外へ渡す値を欄に入ったときの値へ戻す（T34）。
+   * 「30」を消して「3」を経て空にしたとき、途中の 3 で計算・保存されたままにしない。
+   * 先に `synced` を合わせて、戻した値が「外から変えられた」と見なされて打ちかけが消えないようにする
+   */
+  const revertToStart = () => {
+    if (Object.is(value, startValue)) return
+    setSynced(startValue)
+    onChange(startValue)
   }
 
   return (
@@ -145,8 +160,9 @@ function NumberField({
         placeholder={touched ? undefined : formatForEdit(value, rule)}
         aria-invalid={error !== null || Boolean(issue)}
         onFocus={() => {
+          setStartValue(value)
           // 既定値のままの欄は、押したら中を空にして打ち直せるようにする（既定値は薄い字で残す。打たずに離れたら下の onBlur で戻る）
-          // 読めない打ちかけ（"199" など）が残っているときは消さない（直してもらう物を消さない。「次へ」で止めて欄に戻したときも同じ）
+          // 範囲の外の打ちかけ（"199" など）が残っているときは消さない（直してもらう物を消さない。「次へ」で止めて欄に戻したときも同じ）
           if (!touched && error === null) setText('')
         }}
         onChange={(event) => {
@@ -155,12 +171,14 @@ function NumberField({
           const parsed = parseNumber(next)
           if (parsed === null) {
             setError('数を入れてください')
+            revertToStart()
             return
           }
           const converted = rule.fromDisplay(parsed)
           const problem = rule.check(converted)
           if (problem !== null) {
             setError(problem)
+            revertToStart()
             return
           }
           setError(null)
@@ -168,8 +186,18 @@ function NumberField({
           onChange(converted)
         }}
         onBlur={() => {
-          // 入力を終えたら、読めている値を "1,200" のように整えて見せる（読めない入力はそのまま残して直してもらう）
-          if (error === null) setText(formatForEdit(value, rule))
+          // 入力を終えたら、読めている値を "1,200" のように整えて見せる
+          if (error === null) {
+            setText(formatForEdit(value, rule))
+            return
+          }
+          // 空や読めない字のまま離れたら、欄に入ったときの値に戻して見せる（T34）。
+          // 範囲の外の数（"199" など）は、直してもらうため残す（計算と保存は、打っているあいだに入ったときの値へ戻してある）
+          if (parseNumber(text) === null) {
+            setError(null)
+            setText(formatForEdit(startValue, rule))
+            revertToStart()
+          }
         }}
       />
       <span className="field__unit">{unit}</span>
@@ -199,7 +227,13 @@ const MONEY_RULE: NumberRule = {
 
 /** 金額（円）。万円で入れて見せる */
 export function MoneyField(
-  props: BaseProps & { value: number; onChange: (yen: number) => void; perMonth?: boolean },
+  props: BaseProps & {
+    value: number
+    onChange: (yen: number) => void
+    perMonth?: boolean
+    /** 欄の下に出す短い補足 */
+    note?: string | null
+  },
 ) {
   const { perMonth, ...rest } = props
   return <NumberField {...rest} unit={perMonth ? '万円/月' : '万円'} rule={MONEY_RULE} />
@@ -235,6 +269,8 @@ export function IntegerField(
     unit: string
     min: number
     max: number
+    /** 欄の下に出す短い補足（今年を選んだときの扱いなど） */
+    note?: string | null
   },
 ) {
   const { min, max, ...rest } = props
@@ -279,10 +315,20 @@ export function YearMonthField({
   const [yearText, setYearText] = useState(String(value.year))
   const [error, setError] = useState<string | null>(null)
   const [synced, setSynced] = useState(value.year)
+  // 年の欄に入ったときの年（数値の欄と同じく、消している途中はこの年に戻す。T34）
+  const [startYear, setStartYear] = useState(value.year)
   if (value.year !== synced) {
     setSynced(value.year)
+    setStartYear(value.year)
     setYearText(String(value.year))
     setError(null)
+  }
+
+  /** 受け付けない年のあいだは、外へ渡す年を欄に入ったときの年へ戻す（数値の欄の `revertToStart` と同じ） */
+  const revertToStart = () => {
+    if (value.year === startYear) return
+    setSynced(startYear)
+    onChange({ year: startYear, month: value.month })
   }
 
   return (
@@ -302,12 +348,22 @@ export function YearMonthField({
         placeholder={touched ? undefined : String(value.year)}
         aria-invalid={error !== null || Boolean(issue)}
         onFocus={() => {
+          setStartYear(value.year)
           // 既定値のままの欄は、押したら中を空にして打ち直せるようにする（数値の欄と同じ）
           if (!touched && error === null) setYearText('')
         }}
         onBlur={() => {
           // 打たずに離れたら（読めている値のままなら）、今の年に戻して見せる
-          if (error === null) setYearText(String(value.year))
+          if (error === null) {
+            setYearText(String(value.year))
+            return
+          }
+          // 空や読めない字のまま離れたら、欄に入ったときの年に戻して見せる（T34。範囲の外の数は直してもらうため残す）
+          if (parseNumber(yearText) === null) {
+            setError(null)
+            setYearText(String(startYear))
+            revertToStart()
+          }
         }}
         onChange={(event) => {
           const next = event.target.value
@@ -315,10 +371,12 @@ export function YearMonthField({
           const parsed = parseNumber(next)
           if (parsed === null || !Number.isInteger(parsed)) {
             setError('年を整数で入れてください')
+            revertToStart()
             return
           }
           if (parsed < minYear || parsed > maxYear) {
             setError(`${minYear}〜${maxYear}年にしてください`)
+            revertToStart()
             return
           }
           setError(null)

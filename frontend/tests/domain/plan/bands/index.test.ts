@@ -280,10 +280,15 @@ describe('家を買うと家賃が終わる（SPEC §3.2 の暮らし）', () =>
   })
 
   it('買う月が「ずっと」の終わりより後なら、家賃はそこで止める（帯の終わりを延ばさない）', () => {
-    expect(rentUntil([home({ purchaseYear: 2040 })], { until: yearMonth(2030, 1) })).toEqual({
+    const range = { base: yearMonth(2026, 1), until: yearMonth(2030, 1) }
+    expect(rentUntil([home({ purchaseYear: 2040 })], range)).toEqual({
       year: 2030,
       month: 1,
     })
+  })
+
+  it('今年買う（買う年が起点の年）なら、家賃は今年の 12 月の前まで（T37）', () => {
+    expect(rentOf([home({ purchaseYear: 2026 })])[0]?.to).toEqual({ year: 2026, month: 12 })
   })
 
   it('もう買った（買う年が起点の年より前）なら、家賃の帯は出ない', () => {

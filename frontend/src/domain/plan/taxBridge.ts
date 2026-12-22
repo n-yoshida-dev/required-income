@@ -6,8 +6,10 @@
  * - 子：進路は子の費用のカードから、大学は大学資金のカードがオンなら私立文系（SPEC §2.1 の目標額の既定と同じ）、無ければ大学に行かない。
  *   税に効くのは「いつ学校を出て扶養から外れるか」だけ
  * - 住まい：自治体 1 つ。家賃は税に効かないので持たない
- * - 保険：働いていない大人を扶養に入れる。国保の世帯主は指定なし（先頭の大人）
+ * - 保険：働いていない大人（年収 0 円のまま戻らない会社員を含む）を扶養に入れる。国保の世帯主は指定なし（先頭の大人）
  * - 年金：空（階段は退職の前年までなので、年金を受け取る年は無い）
+ * - 会社員の見込みの年収が 0 円の年：退職の前までに収入が戻るなら、会社の社会保険に入ったまま保険料が免除されている扱い（育休など）。
+ *   戻らないなら、その年から働いていない大人と同じ扱い（T42。`zeroIncomeKind`）
  * - 人ごとの収入：会社員は給与、自営業は事業所得、副業は雑所得（SPEC §8 の 7 ★）。`income/household.ts` は通さない
  *
  * 収入の水準（本業と副業の月額）は `IncomeLevels` で受け取り、見込みからも、探索で動かした値からも同じ形で作れるようにする。
@@ -24,6 +26,11 @@ const FILING_TYPES: readonly FilingType[] = ['blue65', 'blue55', 'blue10', 'whit
 /** その年に大人が退職しているか（退職の年齢に達した年から退職とみなす。`lastNeedYear` と同じ数え方） */
 export function isRetiredIn(adult: Adult, year: Year): boolean {
   return year >= adult.birthYear + adult.retirementAge
+}
+
+/** 起点の年に、大人が全員もう退職の年齢を過ぎているか（働いていない大人も、退職の年齢で数える） */
+export function everyoneRetired(plan: Pick<LifePlan, 'adults' | 'baseYearMonth'>): boolean {
+  return plan.adults.every((adult) => isRetiredIn(adult, plan.baseYearMonth.year))
 }
 
 /** その年に本業の収入を動かせる大人か（働いていて、まだ退職していない） */
@@ -52,6 +59,40 @@ export function expectedMainIncome(adult: Adult, baseYear: Year, year: Year): Ye
   return compound(anchor.annualIncome, adult.raiseRate, Math.max(0, year - anchor.year))
 }
 
+/** 働いている大人の見込みの段（`outlookSteps`）が切り替わる年（起点の年より後で、退職の前まで）。昇給だけの年は入らない（T41） */
+export function outlookSwitchYears(plan: LifePlan): ReadonlySet<Year> {
+  return new Set(
+    plan.adults.flatMap((adult) =>
+      adult.outlookSteps
+        .map((step) => step.year)
+        .filter((year) => year > plan.baseYearMonth.year && canEarnIn(adult, year)),
+    ),
+  )
+}
+
+/**
+ * 退職前の会社員で、見込みの年収が 0 円の年の扱い（T42）。当たらない年（収入がある・退職後・会社員でない）は null。
+ *
+ * - `onLeave`：そのあと退職の前までに収入が戻る。会社の社会保険に入ったまま、保険料は 0 円（育休中の免除に合わせる。
+ *   休む理由は入力に無いので、休職や、次の勤め先へ移るまでの間も同じ扱い）
+ * - `notWorking`：戻る年が無い。働いていない大人と同じ扱い（免除のままだと、ずっと 0 円の会社員だけ「働いていない」を選んだ人より軽くなる）
+ */
+function zeroIncomeKind(adult: Adult, baseYear: Year, year: Year): 'onLeave' | 'notWorking' | null {
+  if (
+    adult.workStyle !== 'employee' ||
+    !canEarnIn(adult, year) ||
+    expectedMainIncome(adult, baseYear, year) > 0
+  ) {
+    return null
+  }
+  for (let later = year + 1; canEarnIn(adult, later); later++) {
+    if (expectedMainIncome(adult, baseYear, later) > 0) {
+      return 'onLeave'
+    }
+  }
+  return 'notWorking'
+}
+
 /** その年の見込みの収入の水準（全員ぶん） */
 export function expectedLevels(plan: LifePlan, year: Year): IncomeLevels {
   return new Map(
@@ -74,8 +115,15 @@ export function householdGross(levels: IncomeLevels): Yen {
   return total
 }
 
-/** `LifePlan` から税の入口が読む世帯の設定を作る。既定値が契約に反していれば投げる */
-export function householdTaxInput(plan: LifePlan, settings: TaxBridgeSettings): HouseholdTaxInput {
+/**
+ * `LifePlan` から、税の入口が読むその年の世帯の設定を作る。既定値が契約に反していれば投げる。
+ * 年で変わるのは扶養に入る大人だけ（年収 0 円のまま戻らない会社員は、その年から入る）
+ */
+export function householdTaxInput(
+  plan: LifePlan,
+  year: Year,
+  settings: TaxBridgeSettings,
+): HouseholdTaxInput {
   const lifeExpectancy = settings.lifeExpectancy.value
   if (!Number.isInteger(lifeExpectancy) || lifeExpectancy <= 0) {
     throw new RangeError(`寿命の既定値は正の整数で指定してください: ${lifeExpectancy}`)
@@ -100,7 +148,11 @@ export function householdTaxInput(plan: LifePlan, settings: TaxBridgeSettings): 
     ],
     insurance: {
       dependentAdultIds: plan.adults
-        .filter((adult) => adult.workStyle === 'notWorking')
+        .filter(
+          (adult) =>
+            adult.workStyle === 'notWorking' ||
+            zeroIncomeKind(adult, plan.baseYearMonth.year, year) === 'notWorking',
+        )
         .map((adult) => adult.id),
       nationalHealthInsuranceHouseholderId: null,
     },
@@ -136,12 +188,16 @@ export function householdTaxIncome(
       assertNonNegativeYen(level.main, `大人 ${adult.id} の本業の収入`)
       assertNonNegativeYen(level.sideMonthly, `大人 ${adult.id} の副業の所得（月）`)
 
-      const isEmployee = adult.workStyle === 'employee' && level.main > 0
+      // 収入が戻るまでの 0 円の年は、0 円の給与として渡す（会社の社会保険に入ったまま、保険料は 0 円。T42）。
+      // 見込みが 0 円でない年に、要る年収の探索が試す 0 円は「働いていない」なので給与なしにする（免除すると要る年収が低く出る）
+      const isEmployee =
+        adult.workStyle === 'employee' &&
+        (level.main > 0 || zeroIncomeKind(adult, plan.baseYearMonth.year, year) === 'onLeave')
       const isSelfEmployed = adult.workStyle === 'selfEmployed' && level.main > 0
       const annualBonus = isEmployee ? Math.round(level.main * bonusShare) : 0
       return {
         personId: adult.id,
-        // 額面が 0 の年は会社の社会保険に入っていない（`PersonIncomeInYear` と同じ決め事）
+        // null の人は会社の社会保険に入っていない（国保・国民年金か、家族の扶養）
         employment: isEmployee
           ? {
               pay: { annualGross: level.main - annualBonus, annualBonus },

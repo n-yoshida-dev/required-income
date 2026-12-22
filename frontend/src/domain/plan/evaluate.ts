@@ -14,6 +14,7 @@
 
 import { roundYen } from '../money'
 import { carPurchaseMonth } from './bands/car'
+import { beyondRetirementNotices } from './beyondRetirement'
 import { bandContext, expandPlan, fundPlanOf } from './bands/index'
 import { homeLoanNotices, homeSavingSoonNotices } from './homeLoan'
 import { fundNotices } from './nisa'
@@ -24,10 +25,25 @@ import {
   requiredHouseholdGross,
   type GrossSolver,
 } from './requiredIncome'
-import { bandAnnualsInYear, groupSteps, stepCauses } from './steps'
-import { expectedLevels, householdGross, householdTaxInput } from './taxBridge'
+import {
+  bandAnnualsInYear,
+  expectedLowUntil,
+  groupSteps,
+  isNewStep,
+  stepCauses,
+  type ExpectedIncome,
+  type StepGroup,
+} from './steps'
+import {
+  everyoneRetired,
+  expectedLevels,
+  householdGross,
+  householdTaxInput,
+  outlookSwitchYears,
+} from './taxBridge'
 import type {
   AppDefaults,
+  Band,
   BandAnnual,
   Evaluation,
   IncomeConversion,
@@ -39,6 +55,7 @@ import type {
   Step,
   StepConversions,
   StepGross,
+  StepThresholds,
   Year,
   YearNeed,
   Yen,
@@ -53,12 +70,20 @@ import { monthsBetween } from './yearMonth'
  * @throws {RangeError} 計画が契約に反しているとき（年が逆、金額が負など）
  */
 export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaults): Evaluation {
-  const { real, bands, years, realNeedOf, groups, contextOf, nominalNeedOf } = prepareSteps(
-    plan,
-    tables,
-    defaults,
-  )
+  const {
+    real,
+    bands,
+    years,
+    realNeedOf,
+    thresholds,
+    groups,
+    contextOf,
+    nominalNeedOf,
+    expected,
+    expectedTaxOf,
+  } = prepareSteps(plan, tables, defaults)
   const baseYear = plan.baseYearMonth.year
+  const currentLevels = expectedLevels(plan, baseYear)
   // 大学資金・老後資金のカードの知らせ（NISA の上限など）に使う。帯と同じ材料で積立の答えを出し直す
   const fundContext = bandContext(plan, defaults, tables)
   const annualsOf = (year: Year): BandAnnual[] =>
@@ -69,27 +94,58 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
 
   const lastYear = years[years.length - 1]?.year ?? baseYear
 
+  const grossIn = (year: Year): Yen => householdGross(expectedLevels(plan, year))
+  /** 見込みの年収が動いて始まった段か（T41）。手取りだけが動いた段（年収は前の年と同じ向きに動いていない）は入れない */
+  const expectedChangeOf = (
+    group: StepGroup,
+    before: Yen | null | undefined,
+    after: Yen | null,
+  ): Step['expectedChange'] => {
+    if (group.expectedMove === null || before === undefined) return null
+    const grossMove = grossIn(group.fromYear) - grossIn(group.fromYear - 1)
+    // 要る手取りも変わった段は、見込みだけの動きではない。要る手取りがほぼ同じでも、2 人の世帯では稼ぎの分かれ方で
+    // 要る年収が大きく変わることがあり、それも前の段の続きとは読まない
+    const sameRequired = !group.needChanged && isSameRequired(before, after, thresholds)
+    if (group.expectedMove === 'recover') {
+      return grossMove > 0 ? { kind: 'recover', sameRequired } : null
+    }
+    if (grossMove >= 0) return null
+    return {
+      kind: 'fall',
+      sameRequired,
+      gross: real(grossIn(group.fromYear), group.fromYear),
+      untilYear: expectedLowUntil(group.fromYear, lastYear, expected, thresholds),
+    }
+  }
+
   let approximated = false
   const steps: Step[] = []
   const conversions: StepConversions[] = []
   groups.forEach((group, index) => {
     const ctx = contextOf(group.peakYear)
     const nominalNeed = nominalNeedOf.get(group.peakYear) ?? 0
-    const expectedTax = householdTaxAt(ctx, ctx.expected)
+    const expectedTax = expectedTaxOf.get(group.peakYear) ?? householdTaxAt(ctx, ctx.expected)
     const required = requiredHouseholdGross(ctx, nominalNeed)
-    approximated ||=
-      isApproximated(expectedTax) || (required !== null && isApproximated(required.taxYear))
+    // 見込みの収入での加入で決める。要る年収の答えは「本業が 0 円でも足りる」ことがあり、その仮の計算では
+    // 会社員だけの世帯も国保に入った形になるため、そちらは見ない（T44）
+    approximated ||= isApproximated(expectedTax)
 
     // 1 つの段の中の数字（要る手取り・要る世帯年収・見込みの世帯年収・見込みの手取り・換算）は、すべて段の値になった年の値にする
     // （2026-11-17 の呼び出し側の設計の決定。年をまたぐと、昇給のある計画で「見込みとの差」と換算の有無が食い違う）
     const previous = groups[index - 1]
+    const requiredGross = required === null ? null : real(required.gross, group.peakYear)
     const step: Step = {
       fromYear: group.fromYear,
       toYear: group.toYear,
       peakYear: group.peakYear,
       requiredNet: group.requiredNet,
-      requiredGross: required === null ? null : real(required.gross, group.peakYear),
+      requiredGross,
+      surplusNet:
+        required === null ? 0 : real(required.taxYear.netIncome - nominalNeed, group.peakYear),
       expectedGross: real(householdGross(ctx.expected), group.peakYear),
+      expectedChange: expectedChangeOf(group, steps[index - 1]?.requiredGross, requiredGross),
+      // 段の中のどの年も足りる・足りないが同じ（`groupSteps`）。解けない段は足りないとみなす
+      short: group.short || required === null,
       causes:
         previous === undefined
           ? []
@@ -105,9 +161,9 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
     }
     steps.push(step)
 
-    // 換算は、見込みの世帯年収では届かない段だけ（段に出す数字と同じ比べ方にして、食い違いを起こさない）。
-    // 要る世帯年収が見込みを上回るなら、見込みの収入では要る手取りに届いていないので、不足の手取りは必ず正になる
-    if (step.requiredGross === null || step.requiredGross > step.expectedGross) {
+    // 換算は、見込みの収入では足りない段だけ（図の足りない色と同じ `short` で決め、食い違いを起こさない）。
+    // 足りない段は見込みの手取りが要る手取りに届いていないので、不足の手取りは必ず正になる
+    if (step.short) {
       const set = incomeConversions(ctx, nominalNeed, required)
       const deflate = (entry: IncomeConversion | null): IncomeConversion | null =>
         entry === null ? null : deflateConversion(entry, (amount) => real(amount, group.peakYear))
@@ -121,9 +177,15 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
     }
   })
 
-  const currentGross = householdGross(expectedLevels(plan, baseYear))
+  const currentGross = householdGross(currentLevels)
+  // 次の段：要る世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`short`。手取りで比べる）の、最初の段（T36）。
+  // 見込みが途中の年で下がって届かなくなる段も、今の年収で足りるからといって「足ります」に隠さない。
+  // 今の年収との比べは額面のまま（概要の文「今の年収 ◯万円より ◯万円多い」が額面どうしの差を言うので、手取りで選ぶと
+  // 「ほぼ同じ金額です」と言う次の段が出る。今と見込みが同じ計画では、等級の段差の不足は `short` が拾う）
   const nextStep =
-    steps.find((step) => step.requiredGross === null || step.requiredGross > currentGross) ?? null
+    steps.find(
+      (step) => step.short || step.requiredGross === null || step.requiredGross > currentGross,
+    ) ?? null
 
   return {
     bands,
@@ -133,7 +195,7 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
     nextStep,
     conversions,
     notices: [
-      ...collectNotices(plan, defaults, steps, years, approximated),
+      ...collectNotices(plan, defaults, bands, steps, years, approximated),
       ...fundNotices(
         plan,
         (goal) =>
@@ -141,9 +203,20 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
             ? fundPlanOf(goal, fundContext)
             : null,
         tables.nisa,
+        defaults.notices.onceSoonMonths.value,
       ),
     ],
   }
+}
+
+/** 要る世帯年収が前の段とほぼ同じか（段のしきい値の中。どちらも解けないときも同じとみなす） */
+function isSameRequired(
+  before: Yen | null,
+  after: Yen | null,
+  thresholds: StepThresholds,
+): boolean {
+  if (before === null || after === null) return before === after
+  return !isNewStep(before, after, thresholds)
 }
 
 /**
@@ -191,23 +264,48 @@ function prepareSteps(plan: LifePlan, tables: PlanTables, defaults: AppDefaults)
   const nominalNeedOf = new Map(nominalYears.map((entry) => [entry.year, entry.requiredNet]))
   const realNeedOf = new Map(years.map((entry) => [entry.year, entry]))
 
-  const groups = groupSteps(years, {
-    changeRatio: defaults.steps.changeRatio.value,
-    changeYen: defaults.steps.changeYen.value,
-    maxCauses: defaults.steps.maxCauses.value,
-  })
-
-  const taxInput = householdTaxInput(plan, defaults.taxBridge)
   const contextOf = (year: Year): SolveContext => ({
     plan,
     year,
     expected: expectedLevels(plan, year),
-    taxInput,
+    taxInput: householdTaxInput(plan, year, defaults.taxBridge),
     settings: defaults.taxBridge,
     sideMonthlyStep: defaults.search.sideMonthlyStep.value,
     tables,
   })
-  return { real, bands, years, realNeedOf, groups, contextOf, nominalNeedOf }
+
+  // 年ごとの見込みの手取り（その年の円）。見込みの収入が途中の年で下がる計画で、足りない年を段の中に隠さないため、
+  // 足りる年と足りない年の入れ替わりでも段を分ける（T36）。比べるのは手取りどうし（等級の段差で額面と手取りの順が逆になるため）
+  const expectedTaxOf = new Map(
+    nominalYears.map((entry) => {
+      const ctx = contextOf(entry.year)
+      return [entry.year, householdTaxAt(ctx, ctx.expected)]
+    }),
+  )
+  const expectedNetOf = (year: Year): Yen => expectedTaxOf.get(year)?.netIncome ?? 0
+  const isShort = (year: Year): boolean => expectedNetOf(year) < (nominalNeedOf.get(year) ?? 0)
+
+  const thresholds: StepThresholds = {
+    changeRatio: defaults.steps.changeRatio.value,
+    changeYen: defaults.steps.changeYen.value,
+    maxCauses: defaults.steps.maxCauses.value,
+  }
+  // 足りない年が続くあいだに、見込みの段の切り替わりで見込みが下がった年と、そのあと上がった年でも分ける（T41）
+  const expected: ExpectedIncome = { netOf: expectedNetOf, switchYears: outlookSwitchYears(plan) }
+  const groups = groupSteps(years, thresholds, isShort, expected)
+
+  return {
+    real,
+    bands,
+    years,
+    realNeedOf,
+    thresholds,
+    groups,
+    contextOf,
+    nominalNeedOf,
+    expected,
+    expectedTaxOf,
+  }
 }
 
 /**
@@ -243,10 +341,22 @@ function isApproximated(taxYear: ReturnType<typeof householdTaxAt>): boolean {
   return taxYear.nationalHealthInsurance?.approximated ?? false
 }
 
+/**
+ * 大人が全員「働いていない」ために、要る年収を出せないか（T43）。
+ * 副業の所得だけで足りている（解けない段が無い）なら false。段が無いときは、全員が退職の年齢を過ぎていれば false
+ */
+function cannotSolveWithoutWorker(plan: LifePlan, steps: readonly Step[]): boolean {
+  if (plan.adults.some((adult) => adult.workStyle !== 'notWorking')) return false
+  return steps.length === 0
+    ? !everyoneRetired(plan)
+    : steps.some((step) => step.requiredGross === null)
+}
+
 /** 知らせを集める（SPEC §3.9。大学資金・老後資金のカードの知らせは `nisa.ts` の `fundNotices`） */
 function collectNotices(
   plan: LifePlan,
   defaults: AppDefaults,
+  bands: readonly Band[],
   steps: readonly Step[],
   years: readonly YearNeed[],
   approximated: boolean,
@@ -255,9 +365,18 @@ function collectNotices(
   if (approximated) {
     notices.push({ kind: 'municipalityApproximated', municipality: plan.municipality })
   }
-  for (const step of steps) {
-    if (step.requiredGross === null) {
-      notices.push({ kind: 'unsolvableStep', fromYear: step.fromYear, toYear: step.toYear })
+  if (cannotSolveWithoutWorker(plan, steps)) {
+    // 働き方を選んでいないだけなので「届きません」と言わない。階段の終わりも働き方で変わるので、後の目標の知らせも出さない（T43）
+    notices.push({ kind: 'noWorker', adults: plan.adults.length })
+  } else {
+    for (const step of steps) {
+      if (step.requiredGross === null) {
+        notices.push({ kind: 'unsolvableStep', fromYear: step.fromYear, toYear: step.toYear })
+      }
+    }
+    // 段が無い（最初に退職する人がもう退職の年齢）ときは、計算に入る年が無いので「◯年までの計算」と言わない
+    if (steps.length > 0) {
+      notices.push(...beyondRetirementNotices(plan, bands, lastNeedYear(plan)))
     }
   }
 
@@ -265,8 +384,10 @@ function collectNotices(
   for (const goal of plan.goals) {
     if (!goal.enabled || goal.kind !== 'custom' || goal.amountType !== 'once') continue
     const monthsLeft = monthsBetween(plan.baseYearMonth, goal.at)
-    if (monthsLeft <= 0) {
+    if (monthsLeft < 0) {
       notices.push({ kind: 'onceGoalPast', goalId: goal.id, name: goal.name })
+    } else if (monthsLeft === 0) {
+      notices.push({ kind: 'onceGoalThisMonth', goalId: goal.id, name: goal.name })
     } else if (monthsLeft < soonMonths && goal.amount > goal.saved) {
       notices.push({ kind: 'onceGoalSoon', goalId: goal.id, name: goal.name, monthsLeft })
     }
@@ -281,7 +402,7 @@ function collectNotices(
   // ローンで買う車ともう持っている車は、買う前の積立が無いので見ない
   for (const goal of plan.goals) {
     if (!goal.enabled || goal.kind !== 'car' || goal.payment.type !== 'cash') continue
-    const monthsLeft = monthsBetween(plan.baseYearMonth, carPurchaseMonth(goal))
+    const monthsLeft = monthsBetween(plan.baseYearMonth, carPurchaseMonth(goal, plan.baseYearMonth))
     if (monthsLeft > 0 && monthsLeft < soonMonths && goal.price > goal.saved) {
       notices.push({ kind: 'carSavingSoon', goalId: goal.id, monthsLeft })
     }

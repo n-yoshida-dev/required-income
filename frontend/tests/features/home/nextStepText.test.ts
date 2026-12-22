@@ -8,7 +8,7 @@ import {
   gapPoint as gapPointSentences,
   gapText as gapChunks,
   INCOME_NOTE,
-  NO_STEPS_TEXT,
+  noStepsText,
   outlookText as outlookSentences,
   REQUIRED_VERB,
   requiredLead,
@@ -48,6 +48,7 @@ const outlook = (overrides: Partial<StepOutlook> = {}): StepOutlook => ({
     requiredGross: 9380000,
     fall: fallBy('車のローンの返済', 2035),
   },
+  expectedFall: null,
   ...overrides,
 })
 
@@ -73,6 +74,14 @@ describe('nextStepText（概要の枠と図の題の言葉。金額はダミー�
     expect(gapPoint(9000000, 9480000, null)).toBe('今の年収 900万円より 48万円多い金額です')
   })
 
+  it('見込みの年収が今より下がって届かない段は、見込みと比べる（T36）', () => {
+    expect(gapPoint(6000000, 4570000, 2028, 3000000)).toBe(
+      '見込みの年収 300万円より 157万円多い金額です。2028年までは今の年収で足ります',
+    )
+    // 見込みを渡さなければ今の年収と比べる（見本の世帯など、見込みが今のまま）
+    expect(gapText(6000000, 4570000)).toBe('今の年収 600万円とほぼ同じ金額です')
+  })
+
   it('4 桁の金額はカンマを付ける', () => {
     expect(gapText(11100000, 15010000)).toBe('今の年収 1,110万円より 391万円多い金額です')
   })
@@ -93,7 +102,12 @@ describe('nextStepText（概要の枠と図の題の言葉。金額はダミー�
     expect(enoughLines(9000000).join('')).toBe(
       'やりたいことを全部やっても、今の年収 900万円で足ります',
     )
-    expect(NO_STEPS_TEXT).toMatch(/ありません$/)
+    expect(enoughLines(9000000, 2039).join('')).toBe(
+      '2039年までの計算では、今の年収 900万円で足ります。それより先は入っていません',
+    )
+    expect(noStepsText(2, true)).toMatch(/^大人がみな.*ありません$/)
+    expect(noStepsText(2, false)).not.toContain('みな')
+    expect(noStepsText(1, true)).toBe('退職の年齢を過ぎているので、要る年収を出す年がありません')
   })
 
   it('3 つ目の箇条書き：いちばん高い段と、最後に落ち着く段（見本の世帯の形）', () => {
@@ -186,6 +200,20 @@ describe('nextStepText（概要の枠と図の題の言葉。金額はダミー�
     expect(outlookText(outlook({ peak: null, last: null }))).toBeNull()
   })
 
+  it('足りないまま見込みの年収が下がるなら、最後にその年と額を添える。ほかに言うことが無ければそれだけ（T41）', () => {
+    const expectedFall = { fromYear: 2036, toYear: null, expectedGross: 3000000 }
+    expect(outlookText(outlook({ peak: null, last: null, expectedFall }))).toBe(
+      '見込みの年収は、2036年から 300万円に下がります',
+    )
+    const until = (toYear: number) =>
+      outlookText(outlook({ peak: null, last: null, expectedFall: { ...expectedFall, toYear } }))
+    expect(until(2038)).toBe('見込みの年収は、2036年から2038年まで 300万円に下がります')
+    expect(until(2036)).toBe('見込みの年収は、2036年だけ 300万円に下がります')
+    expect(outlookText(outlook({ expectedFall }))).toBe(
+      'いちばん高いのは 2032年からの 998万円。2035年からは、車のローンの返済が終わるので 938万円に下がります。見込みの年収は、2036年から 300万円に下がります',
+    )
+  })
+
   it('「年収」の注と図の題。画面の言葉に「世帯年収」を使わない', () => {
     expect(INCOME_NOTE.join('')).toBe('年収：家族の年収の合計。税金と社会保険を引かれる前の金額')
     expect(stairsTitle(2044)).toBe('この先、年収がいくら要るか（2044年まで）')
@@ -196,7 +224,10 @@ describe('nextStepText（概要の枠と図の題の言葉。金額はダミー�
       gapPoint(9000000, 9480000, 2028),
       outlookText(outlook()) ?? '',
       ...enoughLines(9000000),
-      NO_STEPS_TEXT,
+      ...enoughLines(9000000, 2039),
+      noStepsText(1, true),
+      noStepsText(2, true),
+      noStepsText(2, false),
       ...INCOME_NOTE,
       stairsTitle(2044),
       ...Object.values(BREAKDOWN_WORDS),

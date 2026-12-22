@@ -7,7 +7,7 @@
 
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
-import type { GoalSummary } from './goalSummary'
+import { progressPercent, type GoalSummary } from './goalSummary'
 
 type Props = {
   goals: readonly GoalSummary[]
@@ -40,12 +40,12 @@ export function GoalList({ goals }: Props) {
                     <span
                       className="goals__track"
                       role="img"
-                      aria-label={`${goal.name}の貯まり具合 ${Math.round(goal.progress * 100)}%`}
+                      aria-label={`${goal.name}の貯まり具合 ${progressPercent(goal.progress)}%`}
                     >
                       <i style={{ '--p': goal.progress } as CSSProperties} />
                     </span>
                     <span className="goals__pct" aria-hidden="true">
-                      <span className="num">{Math.round(goal.progress * 100)}</span>%
+                      <span className="num">{progressPercent(goal.progress)}</span>%
                     </span>
                   </span>
                 )}

@@ -221,7 +221,8 @@ export function stairsGeometry(
       hitWidth: hit.width,
       top: step.requiredGross === null ? 1 : heightOf(step.requiredGross),
       expected: heightOf(step.expectedGross),
-      short: step.requiredGross === null || step.requiredGross > step.expectedGross,
+      // 足りるかは段が持つ（見込みの手取りと要る手取りで比べた結果。T36）
+      short: step.short,
       unsolved,
       valueLabel: fit === undefined ? null : text,
       smallLabel: fit?.small ?? false,
