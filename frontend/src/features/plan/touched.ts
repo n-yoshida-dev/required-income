@@ -11,7 +11,7 @@
  * | 市区町村 | `municipality` |
  * | 暮らし | `living.monthlyLivingCost`・`living.monthlyRent` |
  * | 前提 | `assumptions.<項目>` |
- * | 目標カード | `goals.<カードの id>.<項目>`（年月は 1 つ：`from`・`to`・`at`。型の選択は `variant`、オンオフは `enabled`。車の払い方は `payment`・ローンの年数は `loanYears`、買い替えるかは `replace`・周期は `replaceEveryYears`。子の費用の進路は `elementary`・`juniorHigh`・`highSchool`、塾の行は全体で 1 つ `cramSchools`、習い事は `lessonsMonthly`、保育は `childcareMonthly`。大学資金・老後資金は `targetAmount`・`allocateChildAllowance`・`vehicle`・`byYear`・`saved`、大学資金の進路は `course`（進路を選ぶと目標額の印は外れる。D37）） |
+ * | 目標カード | `goals.<カードの id>.<項目>`（年月は 1 つ：`from`・`to`・`at`。型の選択は `variant`、オンオフは `enabled`。車の払い方は `payment`・ローンの年数は `loanYears`、買い替えるかは `replace`・周期は `replaceEveryYears`。子どもの費用の進路は `elementary`・`juniorHigh`・`highSchool`、塾の行は全体で 1 つ `cramSchools`、習い事は `lessonsMonthly`、保育は `childcareMonthly`。大学資金・老後資金は `targetAmount`・`allocateChildAllowance`・`vehicle`・`byYear`・`saved`、大学資金の進路は `course`（進路を選ぶと目標額の印は外れる。D37）） |
  *
  * 印に載らない欄は既定値のまま。見本から自分の計画を始めたときは、すべての欄が既定値のまま（印が空）になる。
  */

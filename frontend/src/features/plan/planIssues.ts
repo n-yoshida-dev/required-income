@@ -14,7 +14,7 @@ import { touchedKey } from './touched'
 export type PlanIssues = ReadonlyMap<string, string>
 
 /**
- * 子の費用のカードの塾の行の問題のキー（`goals.<カードの id>.cramSchools.<行の番号>`）。
+ * 子どもの費用のカードの塾の行の問題のキー（`goals.<カードの id>.cramSchools.<行の番号>`）。
  * 直した印は塾の行全体で 1 つ（`cramSchools`）だが、理由はどの行の誤りかが分かるよう、その行の下に出す
  */
 export function cramRowIssueKey(goalId: string, index: number): string {
@@ -39,7 +39,7 @@ export function planIssues(plan: LifePlan): PlanIssues {
   }
 
   if (plan.municipality.trim() === '') {
-    issues.set('municipality', '市区町村を入れてください')
+    issues.set('municipality', '市区町村を入力してください')
   }
 
   for (const goal of plan.goals) {
@@ -53,7 +53,7 @@ export function planIssues(plan: LifePlan): PlanIssues {
       continue
     }
     if (goal.kind === 'home') {
-      // 頭金が価格を超えると借りる額が負になる（domain は契約違反として投げる）。保存の前に欄の下で止める
+      // 頭金が価格を超えると借入額が負になる（domain は契約違反として投げる）。保存の前に欄の下で止める
       if (goal.downPayment > goal.price) {
         issues.set(touchedKey('goals', goal.id, 'downPayment'), '価格以下にしてください')
       }
@@ -61,7 +61,7 @@ export function planIssues(plan: LifePlan): PlanIssues {
     }
     if (goal.kind !== 'custom') continue
     if (goal.name.trim() === '') {
-      issues.set(touchedKey('goals', goal.id, 'name'), '名前を入れてください')
+      issues.set(touchedKey('goals', goal.id, 'name'), '名前を入力してください')
     }
     if (goal.amountType === 'monthly' && compareYearMonth(goal.from, goal.to) >= 0) {
       issues.set(touchedKey('goals', goal.id, 'to'), '始まりの月以降にしてください')
@@ -69,4 +69,10 @@ export function planIssues(plan: LifePlan): PlanIssues {
   }
 
   return issues
+}
+
+/** そのカードの欄に、欄をまたぐ契約違反の理由が出ているか */
+export function hasFieldIssue(issues: PlanIssues, goalId: string): boolean {
+  const prefix = `${touchedKey('goals', goalId)}.`
+  return [...issues.keys()].some((key) => key.startsWith(prefix))
 }

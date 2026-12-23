@@ -1,6 +1,6 @@
 /**
  * 「計画」の収入の区分（SPEC §4.2。T21）：大人ごとに 働き方・年収（自営業は所得）・副業の所得。
- * 畳み「詳しく入れる」に 年収が毎年上がる割合・見込み（「この年からこの年収」）・退職の年齢（T31）。
+ * 畳み「詳しく入力」に 昇給率（年）・見込み（「この年からこの年収」）・退職の年齢（T31）。
  *
  * 大人の小見出しは「本人」「パートナー」。ここには「外す」を置かない（外すのは家族の区分だけ）。
  * 働いていない大人には、年収・上がり方・見込みの欄を出さない（入れても使われないため。値は残す）。
@@ -45,6 +45,9 @@ export function IncomeSection({ editor }: Props) {
           adult={adult}
           editor={editor}
           onChange={(key, next) => editor.set(touchedKey('adults', adult.id, key), withAdult(next))}
+          onRestore={(key, next) =>
+            editor.restore(touchedKey('adults', adult.id, key), withAdult(next))
+          }
         />
       ))}
     </>
@@ -57,12 +60,15 @@ function AdultIncome({
   adult,
   editor,
   onChange,
+  onRestore,
 }: {
   title: string
   adult: Adult
   editor: PlanEditor
   /** 項目 1 つを直した大人を渡す */
   onChange: (key: keyof Adult, next: Adult) => void
+  /** 項目 1 つを既定値に戻した大人を渡す（直した印も外れる） */
+  onRestore: (key: keyof Adult, next: Adult) => void
 }) {
   const state = (key: keyof Adult) => fieldState(editor, touchedKey('adults', adult.id, key))
   const working = adult.workStyle !== 'notWorking'
@@ -86,6 +92,7 @@ function AdultIncome({
           {...state('annualIncome')}
           value={adult.annualIncome}
           onChange={(annualIncome) => onChange('annualIncome', { ...adult, annualIncome })}
+          onRestore={(annualIncome) => onRestore('annualIncome', { ...adult, annualIncome })}
         />
       ) : null}
       {/* 副業はたたまずに出す（本人の指摘：隠すほどの欄ではない。2026-11-29） */}
@@ -98,11 +105,11 @@ function AdultIncome({
           onChange('sideMonthlyProfit', { ...adult, sideMonthlyProfit })
         }
       />
-      <Fold summary="詳しく入れる" forceOpen={foldHasIssue}>
+      <Fold summary="詳しく入力" forceOpen={foldHasIssue}>
         {working ? (
           <>
             <RateField
-              label="年収が毎年上がる割合"
+              label="昇給率（年）"
               {...state('raiseRate')}
               unit="%"
               value={adult.raiseRate}
@@ -116,7 +123,7 @@ function AdultIncome({
           </>
         ) : null}
         <IntegerField
-          label="退職の年齢"
+          label="退職年齢"
           {...state('retirementAge')}
           unit="歳"
           value={adult.retirementAge}
@@ -198,7 +205,7 @@ function OutlookSteps({
           ])
         }
       >
-        見込みを足す
+        今後の年収を追加
       </button>
     </div>
   )

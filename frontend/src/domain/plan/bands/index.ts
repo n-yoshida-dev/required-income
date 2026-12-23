@@ -1,7 +1,7 @@
 /**
  * 目標カード → 帯の入口（SPEC §1 `bands/index.ts`）。
  *
- * 暮らし・自由入力（T2）と家（T7）と車（T8）と子の費用（T9）と大学資金・老後資金（T10）を帯にする。
+ * 暮らし・自由入力（T2）と家（T7）と車（T8）と子どもの費用（T9）と大学資金・老後資金（T10）を帯にする。
  */
 
 import { goalOrderSuffix } from '../goalOrder'
@@ -32,7 +32,7 @@ import { universityBands, universityFundPlan } from './universityFund'
  * 「ずっと」の帯は、要る手取りを数える最後の年の翌年 1 月の前まで。もう数える年が無ければ起点で止める。
  *
  * @param defaults アプリの既定値。家の諸費用の率、車の下取りの率とローンの金利を読む
- * @param tables 子の費用・大学資金のカードが読む制度データ（`MasterTables` をそのまま渡してよい）
+ * @param tables 子どもの費用・大学資金のカードが読む制度データ（`MasterTables` をそのまま渡してよい）
  */
 export function bandContext(
   plan: Pick<LifePlan, 'baseYearMonth' | 'adults' | 'children' | 'assumptions' | 'goals'>,
@@ -115,10 +115,10 @@ export function rentUntil(
 /**
  * 計画の帯をすべて出す（暮らし → 目標カードの順）。
  * カードの id が重なる、`'living'` と同じ、のときは内訳が混ざるので契約違反として投げる。
- * 子の費用のカード・大学資金のカードが同じ子に 2 枚あるときも、費用や児童手当を二重に数えるので投げる（子ごとに 1 枚。SPEC §2.1）。
+ * 子どもの費用のカード・大学資金のカードが同じ子に 2 枚あるときも、費用や児童手当を二重に数えるので投げる（子ごとに 1 枚。SPEC §2.1）。
  *
  * @param defaults アプリの既定値（`bandContext` に渡す）
- * @param tables 子の費用・大学資金のカードが読む制度データ（`bandContext` に渡す）
+ * @param tables 子どもの費用・大学資金のカードが読む制度データ（`bandContext` に渡す）
  */
 export function expandPlan(
   plan: LifePlan,
@@ -135,7 +135,7 @@ export function expandPlan(
     if (goal.kind === 'childCost' || goal.kind === 'university') {
       const seen = perChild[goal.kind]
       if (seen.has(goal.childId)) {
-        const name = goal.kind === 'childCost' ? '子の費用' : '大学資金'
+        const name = goal.kind === 'childCost' ? '子どもの費用' : '大学資金'
         throw new RangeError(`同じ子に${name}のカードが 2 枚あります: ${goal.childId}`)
       }
       seen.add(goal.childId)

@@ -1,5 +1,5 @@
 /**
- * 「見直す」の案（今の計画の写し）を動かす純粋関数（SPEC §4.3）。年収・階段の計算はせず（`evaluate` に任せる）、計画の次の形を作るだけ。
+ * 「試算」の案（今の計画の写し）を動かす純粋関数（SPEC §4.3）。年収・階段の計算はせず（`evaluate` に任せる）、計画の次の形を作るだけ。
  *
  * 動かせる物：目標のオン・オフ／目標ごとの時期と金額／副業の月額／もう 1 人の大人の年収／積立の利回り。
  * 目標ごとに「時期」と「金額」に当たる欄を 1 つずつ決める（無い種類は null）：
@@ -12,7 +12,7 @@
  * | 老後資金 | 使い始める年（`byYear`） | 目標額 |
  * | 自由入力・毎月 | 期間（始まりと終わりを一緒に動かす） | 月額 |
  * | 自由入力・一度きり | 使う月 | 金額 |
- * | 子の費用 | なし | なし（オン・オフだけ） |
+ * | 子どもの費用 | なし | なし（オン・オフだけ） |
  *
  * 押すと 1 年・決まった幅（`reviewSteps.ts`）だけ動く。細かい直しは「計画」に任せる。
  */
@@ -105,7 +105,7 @@ export function goalTime(goal: Goal): GoalKnobView | null {
       return { name: '使い始める年', ...knobView(yearParts(goal.byYear), goal.byYear * 12) }
     case 'custom':
       if (goal.amountType === 'once') {
-        return { name: '使う月', ...knobView(yearMonthParts(goal.at), monthIndex(goal.at)) }
+        return { name: '使う時期', ...knobView(yearMonthParts(goal.at), monthIndex(goal.at)) }
       }
       // 1 年ずつずらすので、年だけを出す（最後に掛かる月の年まで）
       return {
@@ -292,7 +292,7 @@ export function stepReturnRate(plan: LifePlan, direction: Direction): LifePlan {
 }
 
 /**
- * 「見直す」で動かす大人。副業はどの働く大人にもあり、年収はもう 1 人（先頭でない大人）だけ（SPEC §4.3）。
+ * 「試算」で動かす大人。副業はどの働く大人にもあり、年収はもう 1 人（先頭でない大人）だけ（SPEC §4.3）。
  * 働いていない大人の収入は計算に使われないので出さない
  */
 export function reviewAdults(plan: LifePlan): {
@@ -321,7 +321,7 @@ export function reviewAdults(plan: LifePlan): {
 // 今の計画と比べる
 // ---------------------------------------------------------------------------
 
-/** 「見直す」で動かす目標の欄（直した印の名前と同じ。`features/plan/touched.ts`） */
+/** 「試算」で動かす目標の欄（直した印の名前と同じ。`features/plan/touched.ts`） */
 const GOAL_FIELDS = [
   'enabled',
   'purchaseYear',
@@ -334,12 +334,12 @@ const GOAL_FIELDS = [
   'amount',
 ] as const
 
-/** 「見直す」で動かす大人の欄 */
+/** 「試算」で動かす大人の欄 */
 const ADULT_FIELDS = ['sideMonthlyProfit', 'annualIncome'] as const
 
 /**
  * 案が今の計画から動いた欄を、直した印の形（`goals.<id>.price` など）で並べる。空なら案は今の計画と同じ。
- * 「見直す」は行を足しも外しもしないので、目標と大人は id で突き合わせる
+ * 「試算」は行を足しも外しもしないので、目標と大人は id で突き合わせる
  */
 export function reviewChanges(base: LifePlan, draft: LifePlan): string[] {
   const changes: string[] = []
@@ -365,7 +365,7 @@ export function reviewChanges(base: LifePlan, draft: LifePlan): string[] {
   return changes
 }
 
-/** 案を今の計画にするときの印：今の印に、動いた欄の印を足す（「見直す」で動かした欄は、本人が直した欄） */
+/** 案を今の計画にするときの印：今の印に、動いた欄の印を足す（「試算」で動かした欄は、本人が直した欄） */
 export function reviewTouched(
   base: LifePlan,
   draft: LifePlan,

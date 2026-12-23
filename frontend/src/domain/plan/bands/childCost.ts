@@ -1,5 +1,5 @@
 /**
- * 子の費用のカード → 帯（SPEC §3.2 の `childCost`）。
+ * 子どもの費用のカード → 帯（SPEC §3.2 の `childCost`）。
  *
  * 前の版の計算を中身を変えずに呼び、年度（4 月始まり）ごとの年額を `bandsFromYearly` で帯にまとめる：
  *
@@ -16,7 +16,7 @@
  * 大学の費用は入れない（大学資金のカードが受け持つ）。
  * 学年は生まれ年月から出す（1〜3 月生まれは 1 年早い。`expense/education.ts` の `schoolEntryYear`）。
  *
- * 帯の名前に子の順を添える（「学校（1人目）」）。「ながめる」の段の理由は帯の名前だけを出すので、兄弟の帯を見分けるため。
+ * 帯の名前に子の順を添える（「学校（1人目）」）。「結果」の段の理由は帯の名前だけを出すので、兄弟の帯を見分けるため。
  */
 
 import { highSchoolSupportInYear } from '../../benefit/highSchoolSupport'
@@ -77,14 +77,14 @@ export function childCostBandLabel(
 
 /**
  * 帯の名前から子の順（「（1人目）」）を外す（`childCostBandLabel` の逆）。
- * 子の費用のカードの中では、カードの名前に子の順が出ているので、帯ごとにくり返さない
+ * 子どもの費用のカードの中では、カードの名前に子の順が出ているので、帯ごとにくり返さない
  */
 export function withoutChildOrder(label: string): string {
   return label.replace(/（\d+人目）$/, '')
 }
 
 /**
- * 子の費用のカードの入力が契約どおりかを確かめる。違えば投げる。
+ * 子どもの費用のカードの入力が契約どおりかを確かめる。違えば投げる。
  * 進路は公立か私立、塾の学年は 1〜12 の整数で始まりが終わり以下、金額は 0 以上の円の整数（習い事・保育は null も可）
  */
 export function assertChildCostGoal(goal: ChildCostGoal): void {
@@ -117,7 +117,7 @@ export function assertChildCostGoal(goal: ChildCostGoal): void {
 }
 
 /**
- * 子と子の費用のカードを、前の版の計算が読む子の形に直す。
+ * 子と子どもの費用のカードを、前の版の計算が読む子の形に直す。
  * 大学は行かない（大学の費用はこのカードに入れない）、高校の授業料は統計の標準額（null）
  */
 export function toLegacyChild(child: ChildProfile, goal: ChildCostGoal): Child {
@@ -138,13 +138,13 @@ export function toLegacyChild(child: ChildProfile, goal: ChildCostGoal): Child {
   }
 }
 
-/** 子の費用のカード 1 枚を帯に直す。オン・オフは呼び出し側（`expandGoal`）が見る */
+/** 子どもの費用のカード 1 枚を帯に直す。オン・オフは呼び出し側（`expandGoal`）が見る */
 export function childCostBands(goal: ChildCostGoal, ctx: BandContext): Band[] {
   assertChildCostGoal(goal)
   const index = ctx.children.findIndex((entry) => entry.id === goal.childId)
   const child = ctx.children[index]
   if (child === undefined) {
-    throw new RangeError(`子の費用のカードの子が見つかりません: ${goal.childId}`)
+    throw new RangeError(`子どもの費用のカードの子が見つかりません: ${goal.childId}`)
   }
   const order = index + 1
   const legacy = toLegacyChild(child, goal)
@@ -272,7 +272,7 @@ function allowanceBands(
   ctx: BandContext,
 ): Band[] {
   if (ctx.allowanceEarmarked.has(child.id)) return []
-  // ほかの子の費用の帯と同じく「ずっと」の終わりで切る（退職の後まで児童手当が続いて見えないように）
+  // ほかの子どもの費用の帯と同じく「ずっと」の終わりで切る（退職の後まで児童手当が続いて見えないように）
   const useMonth = universityUseMonth(child)
   const end = compareYearMonth(useMonth, ctx.until) < 0 ? useMonth : ctx.until
   const amounts = childAllowanceMonthly(ctx, child.id, ctx.base, end)

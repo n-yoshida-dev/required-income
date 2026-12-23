@@ -14,7 +14,7 @@ import { PLAN_STORAGE_V2_KEY, savePlanV2 } from '../../src/storage/planStorageV2
 vi.setConfig({ testTimeout: 30000 })
 
 /**
- * 画面の切り替えと「ながめる」の煙テスト（TODO の T4 の完了条件）。
+ * 画面の切り替えと「結果」の煙テスト（TODO の T4 の完了条件）。
  * 開くと、ボタンを押さずに見本の世帯の「次の段」と階段が出ることを確かめる。
  */
 describe('AppRouter', () => {
@@ -44,7 +44,7 @@ describe('AppRouter', () => {
     expect(next.textContent).toContain(manNumber(gross))
     expect(next.textContent).toContain(`${evaluation.nextStep?.fromYear}年から`)
 
-    const stairs = screen.getByRole('group', { name: '階段' })
+    const stairs = screen.getByRole('group', { name: 'グラフ' })
     expect(within(stairs).getAllByRole('button')).toHaveLength(evaluation.steps.length)
     expect(screen.getByText('見本')).toBeTruthy()
   })
@@ -67,17 +67,17 @@ describe('AppRouter', () => {
       step.requiredGross === null ? [] : [step.requiredGross],
     )
     const peak = Math.max(...reachable)
-    expect(points[2]).toContain(`いちばん高いのは `)
+    expect(points[2]).toContain(`ピークは `)
     expect(points[2]).toContain(`${manNumber(peak)}万円`)
     expect(points[2]).toContain(`${last.fromYear}年からは`)
     if (last.requiredGross === null) throw new Error('見本の世帯の最後の段が解けない')
-    expect(points[2]).toMatch(new RegExp(`ので ${manNumber(last.requiredGross)}万円に下がります$`))
+    expect(points[2]).toMatch(new RegExp(`って ${manNumber(last.requiredGross)}万円に下がります$`))
 
-    // 図：題だけ。図の下に「…ので、要る年収が下がります」などの文を置かない（上の 1 段ぶんの形も無い）
+    // 図：題だけ。図の下に「…ので、必要な年収が下がります」などの文を置かない（上の 1 段ぶんの形も無い）
     const section = screen.getByRole('region', {
-      name: `この先、年収がいくら要るか（${last.toYear}年まで）`,
+      name: `必要な年収の推移（${last.toYear}年まで）`,
     })
-    expect(section.textContent).not.toMatch(/ので|下がります|変わること/)
+    expect(section.textContent).not.toMatch(/って|下がります|変わること/)
     expect(document.querySelector('.next, .next__stair, .home__falls')).toBeNull()
     // 画面のどこにも「世帯年収」の字を出さない（W19。「年収」と注にする）
     expect(document.body.textContent).not.toContain('世帯年収')
@@ -89,7 +89,7 @@ describe('AppRouter', () => {
     const last = evaluation.steps[evaluation.steps.length - 1]
     if (last === undefined) throw new Error('段が無い')
 
-    const buttons = within(screen.getByRole('group', { name: '階段' })).getAllByRole('button')
+    const buttons = within(screen.getByRole('group', { name: 'グラフ' })).getAllByRole('button')
     const button = buttons[buttons.length - 1]
     if (button === undefined) throw new Error('段のボタンが無い')
     fireEvent.click(button)
@@ -109,21 +109,21 @@ describe('AppRouter', () => {
       (step) => step.requiredGross !== null && step.requiredGross <= step.expectedGross,
     )
     if (shortIndex < 0 || reachedIndex < 0) throw new Error('見本の世帯に届かない段と届く段が無い')
-    const buttons = within(screen.getByRole('group', { name: '階段' })).getAllByRole('button')
+    const buttons = within(screen.getByRole('group', { name: 'グラフ' })).getAllByRole('button')
 
     const shortButton = buttons[shortIndex]
     if (shortButton === undefined) throw new Error('届かない段のボタンが無い')
     fireEvent.click(shortButton)
-    const fills = within(screen.getByRole('list', { name: '埋め方の換算' })).getAllByRole(
+    const fills = within(screen.getByRole('list', { name: '足りない分の補い方' })).getAllByRole(
       'listitem',
     )
-    expect(fills.map((item) => item.textContent ?? '').join(' ')).toContain('本業を上げるなら')
+    expect(fills.map((item) => item.textContent ?? '').join(' ')).toContain('本業で補う')
     expect(screen.getByText('個人事業税は含まない')).toBeTruthy()
 
     const reachedButton = buttons[reachedIndex]
     if (reachedButton === undefined) throw new Error('届く段のボタンが無い')
     fireEvent.click(reachedButton)
-    expect(screen.queryByRole('list', { name: '埋め方の換算' })).toBeNull()
+    expect(screen.queryByRole('list', { name: '足りない分の補い方' })).toBeNull()
   })
 
   it('タブで計画・見直すへ移れる', () => {
@@ -131,19 +131,17 @@ describe('AppRouter', () => {
     // 「計画」は 4 つの区分のページ。案内の無い見本では家族から開き、題（h1）は区分の題（T21）
     fireEvent.click(screen.getByRole('link', { name: '計画' }))
     expect(window.location.hash).toBe('#/plan/family')
-    expect(
-      screen.getByRole('heading', { level: 1, name: '家族の生まれ年を入れましょう' }),
-    ).toBeTruthy()
-    fireEvent.click(screen.getByRole('link', { name: '見直す' }))
-    expect(screen.getByRole('heading', { name: '見直す' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('link', { name: 'ながめる' }))
+    expect(screen.getByRole('heading', { level: 1, name: '家族の生まれ年' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: '試算' }))
+    expect(screen.getByRole('heading', { name: '試算' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: '結果' }))
     expect(screen.getByRole('region', { name: '概要' })).toBeTruthy()
   })
 
   it('保存が壊れていれば、見本で開いたことを知らせる', () => {
     localStorage.setItem(PLAN_STORAGE_V2_KEY, '{壊れた')
     render(<AppRouter />)
-    expect(screen.getByRole('alert').textContent).toContain('見本で開いています')
+    expect(screen.getByRole('alert').textContent).toContain('見本を表示しています')
     expect(screen.getByRole('region', { name: '概要' })).toBeTruthy()
   })
 
@@ -173,7 +171,7 @@ describe('AppRouter', () => {
     )
     render(<AppRouter />)
     const alert = screen.getByRole('alert').textContent ?? ''
-    expect(alert).toContain('保存を今の版で開けなかった')
+    expect(alert).toContain('保存データが今のバージョンに対応していない')
     expect(alert).toContain('頭金')
     expect(screen.getByText('見本')).toBeTruthy()
     expect(screen.getByRole('region', { name: '概要' })).toBeTruthy()
@@ -211,7 +209,7 @@ describe('年が明けて見込みを今の年収に移した知らせ（T40）'
     )
     fireEvent.click(screen.getByRole('link', { name: '計画' }))
     expect(notice()).toBeTruthy()
-    fireEvent.click(screen.getByRole('link', { name: '見直す' }))
+    fireEvent.click(screen.getByRole('link', { name: '試算' }))
     expect(notice()).toBeTruthy()
 
     cleanup()
@@ -303,9 +301,9 @@ describe('知らせを閉じられない・言わなくなるとき（T40）', (
   })
 
   it.each([
-    ['ながめる', '#/'],
+    ['結果', '#/'],
     ['計画', '#/plan/income'],
-    ['見直す', '#/review'],
+    ['試算', '#/review'],
   ])(
     '%s：閉じるときに保存できなければ、知らせを残して書けなかったと言い、書けたら消える',
     (_name, hash) => {
@@ -355,7 +353,7 @@ describe('知らせを閉じられない・言わなくなるとき（T40）', (
     const own = screen.getAllByRole('radio', { name: '働いていない' })[0]
     if (own === undefined) throw new Error('働き方の欄が無い')
     fireEvent.click(own)
-    expect(screen.getByText('直すまで保存しません')).toBeTruthy()
+    expect(screen.getByText('修正するまで保存されません')).toBeTruthy()
     expect(notice()).not.toContain('本人の')
   })
 })
@@ -459,21 +457,21 @@ describe('画面を開いたまま年をまたいだとき（T40）', () => {
 
   it('範囲の外の打ちかけがあるあいだは作り直さず、直して次に戻ったときに作り直す', () => {
     openIn2026('#/plan/income')
-    type(/^退職の年齢/, '199')
+    type(/^退職年齢/, '199')
     comeBack(newYear)
-    expect(field(/^退職の年齢/).value).toBe('199')
+    expect(field(/^退職年齢/).value).toBe('199')
     expect(notice()).toBeNull()
 
-    type(/^退職の年齢/, '64')
+    type(/^退職年齢/, '64')
     comeBack(newYear)
     expect(notice()).toBeTruthy()
-    expect(field(/^退職の年齢/).value).toBe('64')
+    expect(field(/^退職年齢/).value).toBe('64')
   })
 
   it('欄をまたぐ問題で保存を止めている下書きは、消さない', () => {
     openIn2026('#/plan/income')
-    const add = screen.getAllByRole('button', { name: '見込みを足す', hidden: true })[0]
-    if (add === undefined) throw new Error('見込みを足すが無い')
+    const add = screen.getAllByRole('button', { name: '今後の年収を追加', hidden: true })[0]
+    if (add === undefined) throw new Error('今後の年収を追加が無い')
     fireEvent.click(add)
     const years = screen.getAllByRole<HTMLInputElement>('textbox', {
       name: /^この年から/,
@@ -482,9 +480,9 @@ describe('画面を開いたまま年をまたいだとき（T40）', () => {
     const second = years[1]
     if (second === undefined) throw new Error('2 行目の見込みが無い')
     fireEvent.change(second, { target: { value: '2027' } })
-    expect(screen.getByText('直すまで保存しません')).toBeTruthy()
+    expect(screen.getByText('修正するまで保存されません')).toBeTruthy()
     comeBack(newYear)
-    expect(screen.getByText('直すまで保存しません')).toBeTruthy()
+    expect(screen.getByText('修正するまで保存されません')).toBeTruthy()
     expect(screen.getAllByRole('textbox', { name: /^この年から/, hidden: true })).toHaveLength(2)
     expect(notice()).toBeNull()
   })
@@ -510,9 +508,9 @@ describe('画面を開いたまま年をまたいだとき（T40）', () => {
     expect(field(/^年収（額面）/).value).toBe('500')
   })
 
-  it('「見直す」で試している案があるあいだは作り直さず、元に戻してからなら作り直す', () => {
+  it('「試算」で試している案があるあいだは作り直さず、元に戻してからなら作り直す', () => {
     openIn2026('#/review')
-    const adopt = () => screen.getByRole('button', { name: 'この案にする' })
+    const adopt = () => screen.getByRole('button', { name: 'この内容を計画に反映' })
     const more = screen.getAllByRole('button', { name: /副業.*増やす/ })[0]
     if (more === undefined) throw new Error('副業のボタンが無い')
     fireEvent.click(more)

@@ -44,7 +44,7 @@ const nextView = (fromYear: number, gross: number | null): StepView => ({
 })
 
 describe('highestStep', () => {
-  it('要る世帯年収がいちばん大きい段。同じなら早い段、解けない段はどの段より高い', () => {
+  it('必要な世帯年収がいちばん大きい段。同じなら早い段、解けない段はどの段より高い', () => {
     const a = step(2026, 2028, 9_500_000)
     const b = step(2029, 2030, 10_000_000)
     const c = step(2031, 2035, 10_000_000)
@@ -157,7 +157,7 @@ describe('今の計画と案の 1 行（差は、同じ年から始まる段ど�
     expect(compareStepViews({ kind: 'none' }, { kind: 'none' }).previous).toBeNull()
   })
 
-  it('案に働く大人がいなくて解けないなら「届かない」でなく「出せない」の印を付ける（T43）', () => {
+  it('案に働く大人がいなくて解けないなら「届かない」でなく「計算不可」の印を付ける（T43）', () => {
     const unsolved = step(2026, 2035, null)
     const draft = {
       ...evaluation([unsolved], unsolved),
@@ -168,7 +168,7 @@ describe('今の計画と案の 1 行（差は、同じ年から始まる段ど�
     expect(compareStepViews(nextStepView(draft), { kind: 'enough' }).previous).toEqual([
       '前は',
       '2026年から',
-      '出せない',
+      '計算不可',
     ])
     // 働く大人がいる計画の解けない段は、今までどおり印を付けない（「届かない」）
     expect(nextStepView(evaluation([unsolved], unsolved))).toEqual(nextView(2026, null))
@@ -181,8 +181,8 @@ describe('今の計画と案の 1 行（差は、同じ年から始まる段ど�
     )
     const after = evaluation([step(2026, 2035, 8_500_000)], null)
     const summary = reviewSummary(before, after)
-    expect(summary.next.after).toEqual({ kind: 'enough' })
-    expect(summary.next.previous).toEqual(['前は', '2029年から', '1,000万円'])
+    expect(summary.enough).toEqual({ until: null })
+    expect(reviewSummary(after, before).enough).toBeNull()
     expect(summary.highest.delta).toBeNull()
     expect(summary.highest.previous).toEqual(['前は', '2029〜2035年', '1,000万円'])
   })

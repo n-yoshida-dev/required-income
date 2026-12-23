@@ -1,5 +1,5 @@
 /**
- * 入口（SPEC §3.9）。計画を 1 つ受け取り、帯・年ごとの要る手取り・段・要る世帯年収・埋め方の換算・知らせを返す。
+ * 入口（SPEC §3.9）。計画を 1 つ受け取り、帯・年ごとの要る手取り・段・必要な世帯年収・埋め方の換算・知らせを返す。
  *
  * 順番（SPEC §3.4）：
  *
@@ -65,7 +65,7 @@ import { monthsBetween } from './yearMonth'
 /**
  * 計画を評価する。
  *
- * @param tables 税・社会保険の表と、子の費用・大学資金のカードの制度データ（`MasterTables`）に、NISA の上限を足した物（`data/appData.ts` の `planTables`）
+ * @param tables 税・社会保険の表と、子どもの費用・大学資金のカードの制度データ（`MasterTables`）に、NISA の上限を足した物（`data/appData.ts` の `planTables`）
  * @param defaults アプリの既定値（`data/app/defaults.json` の `values`）。段のしきい値・橋渡しの既定値・知らせの月数を読む
  * @throws {RangeError} 計画が契約に反しているとき（年が逆、金額が負など）
  */
@@ -95,7 +95,7 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
   const lastYear = years[years.length - 1]?.year ?? baseYear
 
   const grossIn = (year: Year): Yen => householdGross(expectedLevels(plan, year))
-  /** 見込みの年収が動いて始まった段か（T41）。手取りだけが動いた段（年収は前の年と同じ向きに動いていない）は入れない */
+  /** 見込み年収が動いて始まった段か（T41）。手取りだけが動いた段（年収は前の年と同じ向きに動いていない）は入れない */
   const expectedChangeOf = (
     group: StepGroup,
     before: Yen | null | undefined,
@@ -104,7 +104,7 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
     if (group.expectedMove === null || before === undefined) return null
     const grossMove = grossIn(group.fromYear) - grossIn(group.fromYear - 1)
     // 要る手取りも変わった段は、見込みだけの動きではない。要る手取りがほぼ同じでも、2 人の世帯では稼ぎの分かれ方で
-    // 要る年収が大きく変わることがあり、それも前の段の続きとは読まない
+    // 必要な年収が大きく変わることがあり、それも前の段の続きとは読まない
     const sameRequired = !group.needChanged && isSameRequired(before, after, thresholds)
     if (group.expectedMove === 'recover') {
       return grossMove > 0 ? { kind: 'recover', sameRequired } : null
@@ -126,11 +126,11 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
     const nominalNeed = nominalNeedOf.get(group.peakYear) ?? 0
     const expectedTax = expectedTaxOf.get(group.peakYear) ?? householdTaxAt(ctx, ctx.expected)
     const required = requiredHouseholdGross(ctx, nominalNeed)
-    // 見込みの収入での加入で決める。要る年収の答えは「本業が 0 円でも足りる」ことがあり、その仮の計算では
+    // 見込みの収入での加入で決める。必要な年収の答えは「本業が 0 円でも足りる」ことがあり、その仮の計算では
     // 会社員だけの世帯も国保に入った形になるため、そちらは見ない（T44）
     approximated ||= isApproximated(expectedTax)
 
-    // 1 つの段の中の数字（要る手取り・要る世帯年収・見込みの世帯年収・見込みの手取り・換算）は、すべて段の値になった年の値にする
+    // 1 つの段の中の数字（要る手取り・必要な世帯年収・見込みの世帯年収・見込みの手取り・換算）は、すべて段の値になった年の値にする
     // （2026-11-17 の呼び出し側の設計の決定。年をまたぐと、昇給のある計画で「見込みとの差」と換算の有無が食い違う）
     const previous = groups[index - 1]
     const requiredGross = required === null ? null : real(required.gross, group.peakYear)
@@ -178,7 +178,7 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
   })
 
   const currentGross = householdGross(currentLevels)
-  // 次の段：要る世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`short`。手取りで比べる）の、最初の段（T36）。
+  // 次の段：必要な世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`short`。手取りで比べる）の、最初の段（T36）。
   // 見込みが途中の年で下がって届かなくなる段も、今の年収で足りるからといって「足ります」に隠さない。
   // 今の年収との比べは額面のまま（概要の文「今の年収 ◯万円より ◯万円多い」が額面どうしの差を言うので、手取りで選ぶと
   // 「ほぼ同じ金額です」と言う次の段が出る。今と見込みが同じ計画では、等級の段差の不足は `short` が拾う）
@@ -209,7 +209,7 @@ export function evaluate(plan: LifePlan, tables: PlanTables, defaults: AppDefaul
   }
 }
 
-/** 要る世帯年収が前の段とほぼ同じか（段のしきい値の中。どちらも解けないときも同じとみなす） */
+/** 必要な世帯年収が前の段とほぼ同じか（段のしきい値の中。どちらも解けないときも同じとみなす） */
 function isSameRequired(
   before: Yen | null,
   after: Yen | null,
@@ -220,9 +220,9 @@ function isSameRequired(
 }
 
 /**
- * 段ごとの要る世帯年収だけを出す（SPEC §3.8 の目標の重さが使う）。`evaluate` の `steps[].requiredGross` と同じ値になる：
+ * 段ごとの必要な世帯年収だけを出す（SPEC §3.8 の目標の重さが使う）。`evaluate` の `steps[].requiredGross` と同じ値になる：
  * 帯 → 年ごとの要る手取り → 段 → 段の値になった年の額面、までを `evaluate` と同じ `prepareSteps` で通し、
- * 換算・理由・知らせは出さない（換算の探索は段ごとに 3 回あり、要る世帯年収だけなら 1 回で済む）。
+ * 換算・理由・知らせは出さない（換算の探索は段ごとに 3 回あり、必要な世帯年収だけなら 1 回で済む）。
  *
  * @param solve 段 1 つを解く関数。既定は `evaluate` と同じ `requiredHouseholdGross`。
  *   重さの計算は、換算の入力が同じ段の答えを使い回す関数を渡す（`impact.ts`）
@@ -342,7 +342,7 @@ function isApproximated(taxYear: ReturnType<typeof householdTaxAt>): boolean {
 }
 
 /**
- * 大人が全員「働いていない」ために、要る年収を出せないか（T43）。
+ * 大人が全員「働いていない」ために、必要な年収を計算できないか（T43）。
  * 副業の所得だけで足りている（解けない段が無い）なら false。段が無いときは、全員が退職の年齢を過ぎていれば false
  */
 function cannotSolveWithoutWorker(plan: LifePlan, steps: readonly Step[]): boolean {

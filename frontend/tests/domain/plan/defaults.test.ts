@@ -64,7 +64,7 @@ describe('sampleLifePlan', () => {
     expect(plan.adults.reduce((sum, a) => sum + a.annualIncome, 0)).toBe(9000000)
     expect(plan.assumptions.inflationRate).toBe(0)
     expect(plan.goals.every((g) => g.enabled)).toBe(true)
-    // 見本のカードは自由入力と家（T7）と車（T8）と子の費用（T9。子ごとに 1 枚）と大学資金・老後資金（T10）。
+    // 見本のカードは自由入力と家（T7）と車（T8）と子どもの費用（T9。子ごとに 1 枚）と大学資金・老後資金（T10）。
     // 家は「起点の年から 6 年後」、車は 3 年後に買う
     expect(plan.goals.map((g) => g.kind)).toEqual([
       'custom',
@@ -149,14 +149,14 @@ describe('sampleLifePlan', () => {
     // 旅行 186,000 ÷ 26 か月（2026-11 → 2029-01）= 7,153.8… → 切り上げて 7,154 × 12 = 85,848
     // 家の頭金と諸費用：（頭金 3,900,000 ＋ 諸費用 48,600,000 × 6% = 2,916,000 − 貯まっている 6,320,000）
     //   = 496,000 ÷ 62 か月（2026-11 → 2032-01）= 8,000 × 12 = 96,000
-    // 子の費用（school-cost.json と high-school-support.json の値から）：
+    // 子どもの費用（school-cost.json と high-school-support.json の値から）：
     //   1 人目（2010 年 6 月生まれ・高 1・公立）：学校 (351,523 − 調査の授業料 45,272 ＋ 授業料の標準額 118,800) ÷ 12 = 35,420.9 → 35,421、
     //     習い事（統計）44,437 ÷ 12 = 3,703.1 → 3,703、塾 33,800、就学支援金 −min(118,800 ÷ 12, 9,900) = −9,900、
     //     児童手当 −10,000（T10。大学資金のカードが無いので収入の帯）→ 月 53,024 × 12 = 636,288
     //   2 人目（2012 年 11 月生まれ・中 2・公立）：学校 (150,761 + 35,671) ÷ 12 = 15,536、習い事 8,600、塾 27,300 → 月 51,436 × 12 = 617,232
-    //     （児童手当は大学資金のカードに回すので、子の費用のカードには入らない。回す分 earmarked は要る手取りに入らない）
-    // 大学資金（2 人目）：家計から足す月 14,351 × 12 = 172,212（解いた月額。式は bands/universityFund.test.ts で固定）
-    // 老後資金：家計から足す月 71,058 × 12 = 852,696（式は bands/retirementFund.test.ts で固定）
+    //     （児童手当は大学資金のカードに回すので、子どもの費用のカードには入らない。回す分 earmarked は要る手取りに入らない）
+    // 大学資金（2 人目）：家計からの積立月 14,351 × 12 = 172,212（解いた月額。式は bands/universityFund.test.ts で固定）
+    // 老後資金：家計からの積立月 71,058 × 12 = 852,696（式は bands/retirementFund.test.ts で固定）
     expect(years[0]).toEqual({
       year: 2026,
       requiredNet: 6810276,
@@ -284,7 +284,7 @@ describe('足すときの雛形（T6）', () => {
     })
   })
 
-  it('家は雛形の価格・頭金・ローンの年数（35 年）・維持費で、雛形の年数後に買う。貯まっている額は 0（T7）', () => {
+  it('家は雛形の価格・頭金・ローンの年数（35 年）・維持費で、雛形の年数後に買う。すでに貯めた額は 0（T7）', () => {
     const home = templates.home.value
     expect(homeGoalTemplate(defaults, base, 'goal-9')).toEqual({
       id: 'goal-9',
@@ -299,7 +299,7 @@ describe('足すときの雛形（T6）', () => {
     })
   })
 
-  it('車は雛形の価格・維持費・買い替えの周期で、雛形の年数後に現金で買う。貯まっている額は 0（T8）', () => {
+  it('車は雛形の価格・維持費・買い替えの周期で、雛形の年数後に現金で買う。すでに貯めた額は 0（T8）', () => {
     const car = templates.car.value
     expect(carGoalTemplate(defaults, base, 'goal-8')).toEqual({
       id: 'goal-8',
@@ -362,7 +362,7 @@ describe('足すときの雛形（T6）', () => {
     expect(customVariantOf(income)).toBe('monthlyIncome')
   })
 
-  it('一度きりは支出で、雛形の年数後の 1 月に使う。貯まっている額は 0', () => {
+  it('一度きりは支出で、雛形の年数後の 1 月に使う。すでに貯めた額は 0', () => {
     const once = customGoalTemplate(defaults, base, 'g3', 'onceExpense')
     expect(once).toEqual({
       id: 'g3',
@@ -429,7 +429,7 @@ describe('大学資金・老後資金のカードの雛形（T10）', () => {
     expect(() => universityTargetDefault(tables.universityCost, 'privateArts')).toThrow(RangeError)
   })
 
-  it('大学資金のカードの雛形：進路は私立理系（D37）・その進路の目標額（1 万円単位に四捨五入）・児童手当を回す・子の名義の NISA・貯まっている額 0・オン', () => {
+  it('大学資金のカードの雛形：進路は私立理系（D37）・その進路の目標額（1 万円単位に四捨五入）・児童手当を回す・子の名義の NISA・すでに貯めた額 0・オン', () => {
     const template = defaults.templates.university.value
     expect(template).toEqual({
       // 既定は重い方（私立理系）に倒す（D37。本人の決定）
@@ -530,7 +530,7 @@ describe('大学資金・老後資金のカードの雛形（T10）', () => {
     ).toThrow(RangeError)
   })
 
-  it('老後資金のカードの雛形：期限は年上の大人の退職の年。目標額と置き場は既定値。貯まっている額 0・オン', () => {
+  it('老後資金のカードの雛形：期限は年上の大人の退職の年。目標額と置き場は既定値。すでに貯めた額 0・オン', () => {
     const template = defaults.templates.retirement.value
     const adults = [
       { birthYear: 1986, retirementAge: 60 },
@@ -550,7 +550,7 @@ describe('大学資金・老後資金のカードの雛形（T10）', () => {
   })
 })
 
-describe('子の費用のカード（T9）', () => {
+describe('子どもの費用のカード（T9）', () => {
   const child = (id: string): ChildProfile => ({ id, birthYear: 2034, birthMonth: 7 })
   const custom = customGoalTemplate(defaults, base, 'goal-1', 'monthlyExpense')
 
@@ -569,7 +569,7 @@ describe('子の費用のカード（T9）', () => {
     expect(cramSchoolTemplate(defaults)).toEqual(defaults.templates.childCost.value.cramSchool)
   })
 
-  it('子を足すとカードが末尾に付き、子を外すとそのカードが消える。ほかのカードと順は残す', () => {
+  it('子どもを足すとカードが末尾に付き、子を外すとそのカードが消える。ほかのカードと順は残す', () => {
     const one = syncChildCostGoals({ children: [child('child-1')], goals: [custom] }, defaults)
     expect(one.map((g) => g.id)).toEqual(['goal-1', 'childcost-child-1'])
 
@@ -616,7 +616,7 @@ describe('子の費用のカード（T9）', () => {
     ])
     const removed = syncChildCostGoals({ children: [child('child-1')], goals }, defaults)
     expect(removed.map((g) => g.id)).toEqual(['goal-1', 'childcost-child-1'])
-    // 大学資金のカードは自動では付かない（子を足しても子の費用のカードだけ）
+    // 大学資金のカードは自動では付かない（子を足しても子どもの費用のカードだけ）
     expect(
       syncChildCostGoals({ children: [child('child-1')], goals: [custom] }, defaults).some(
         (g) => g.kind === 'university',
@@ -630,7 +630,7 @@ describe('子の費用のカード（T9）', () => {
     ).toEqual(['goal-university-2'])
   })
 
-  it('見本の子の費用のカード：進路が選択肢に無ければ投げる', () => {
+  it('見本の子どもの費用のカード：進路が選択肢に無ければ投げる', () => {
     const withSchools = (highSchool: string): SampleHouseholdSource => ({
       ...sample,
       childCostGoals: sample.childCostGoals.map((goal) => ({

@@ -11,9 +11,16 @@
  * - `touched` が false の欄は「既定値のまま」として見分けられるようにする（`is-default`）
  */
 
-import { memo, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { Month, YearMonth } from '../../../domain/plan/types'
-import { describeMunicipality, municipalityOptions, resolveMunicipality } from '../municipality'
+import {
+  describeMunicipality,
+  isPrefectureCode,
+  municipalityLabel,
+  resolveMunicipality,
+  searchMunicipalities,
+  type Municipality,
+} from '../municipality'
 import { parseNumber } from './parseNumber'
 
 /** 円 → 万円の割り算の数 */
@@ -66,7 +73,7 @@ function FieldRow({
       <label className="field__label" htmlFor={id}>
         {label}
         {labelHidden === undefined ? null : <span className="visually-hidden">{labelHidden}</span>}
-        {touched ? null : <span className="visually-hidden">（既定値のまま）</span>}
+        {touched ? null : <span className="visually-hidden">（初期値のまま）</span>}
       </label>
       <span className="field__control">{children}</span>
       {error ? (
@@ -95,6 +102,12 @@ type NumberRule = {
 }
 
 /**
+ * 既定値のままだった欄に打って、消したときに呼ぶ（渡す値は元の既定値）。受け取った側は、値を戻して直した印も外す（T48）。
+ * 渡さない欄では、値だけを `onChange` で戻す（印は残る）
+ */
+type OnRestore = (value: number) => void
+
+/**
  * 数値の入力。入力中の文字列（"12." など途中の状態）は部品が持ち、読めて範囲に入った値だけを `onChange` に渡す。
  * 外から値が変わったとき（行を足す・型を替える）は、表示を作り直す
  */
@@ -105,12 +118,14 @@ function NumberField({
   issue,
   value,
   onChange,
+  onRestore,
   unit,
   rule,
   note,
 }: BaseProps & {
   value: number
   onChange: (value: number) => void
+  onRestore?: OnRestore
   unit: string
   rule: NumberRule
   /** 欄の下に出す短い補足（既定値の出どころなど） */
@@ -123,6 +138,8 @@ function NumberField({
   const [synced, setSynced] = useState(value)
   // 欄に入ったときの値。消している途中（空・読めない字）は、計算と保存をこの値に戻す（T34）
   const [startValue, setStartValue] = useState(value)
+  // 欄に入ったとき、既定値のままだったか。消して元の値に戻すとき、直した印も外すかを決める（T48）
+  const [startTouched, setStartTouched] = useState(touched)
   if (!Object.is(value, synced)) {
     // 描画の途中で前回の値と比べて作り直す（effect で setState すると描画が二重になる）
     setSynced(value)
@@ -137,9 +154,12 @@ function NumberField({
    * 先に `synced` を合わせて、戻した値が「外から変えられた」と見なされて打ちかけが消えないようにする
    */
   const revertToStart = () => {
-    if (Object.is(value, startValue)) return
+    // 途中で既定値と同じ数を通ったときは、値が同じでも印だけが付いている
+    const restoresDefault = onRestore !== undefined && !startTouched && touched
+    if (Object.is(value, startValue) && !restoresDefault) return
     setSynced(startValue)
-    onChange(startValue)
+    if (restoresDefault) onRestore(startValue)
+    else onChange(startValue)
   }
 
   return (
@@ -161,6 +181,7 @@ function NumberField({
         aria-invalid={error !== null || Boolean(issue)}
         onFocus={() => {
           setStartValue(value)
+          setStartTouched(touched)
           // 既定値のままの欄は、押したら中を空にして打ち直せるようにする（既定値は薄い字で残す。打たずに離れたら下の onBlur で戻る）
           // 範囲の外の打ちかけ（"199" など）が残っているときは消さない（直してもらう物を消さない。「次へ」で止めて欄に戻したときも同じ）
           if (!touched && error === null) setText('')
@@ -170,7 +191,7 @@ function NumberField({
           setText(next)
           const parsed = parseNumber(next)
           if (parsed === null) {
-            setError('数を入れてください')
+            setError('数字を入力してください')
             revertToStart()
             return
           }
@@ -230,6 +251,7 @@ export function MoneyField(
   props: BaseProps & {
     value: number
     onChange: (yen: number) => void
+    onRestore?: OnRestore
     perMonth?: boolean
     /** 欄の下に出す短い補足 */
     note?: string | null
@@ -279,7 +301,7 @@ export function IntegerField(
     fromDisplay: (value) => value,
     check: (value) =>
       !Number.isInteger(value)
-        ? '整数で入れてください'
+        ? '整数で入力してください'
         : value < min || value > max
           ? `${min}〜${max} にしてください`
           : null,
@@ -370,7 +392,7 @@ export function YearMonthField({
           setYearText(next)
           const parsed = parseNumber(next)
           if (parsed === null || !Number.isInteger(parsed)) {
-            setError('年を整数で入れてください')
+            setError('年を整数で入力してください')
             revertToStart()
             return
           }
@@ -468,7 +490,7 @@ export function ChoiceField<T extends string>({
         {value === null ? (
           <span className="visually-hidden">（選んでいない）</span>
         ) : touched ? null : (
-          <span className="visually-hidden">（既定値のまま）</span>
+          <span className="visually-hidden">（初期値のまま）</span>
         )}
       </span>
       <span className="choice__options">
@@ -489,10 +511,23 @@ export function ChoiceField<T extends string>({
   )
 }
 
+/** 市区町村の欄に出す字。一覧に無いコードは、自分で打った物だけそのまま出す（見本の架空のコードは出さず、空の欄にする） */
+function municipalityText(code: string, touched: boolean): string {
+  return describeMunicipality(code) ?? (touched ? code : '')
+}
+
+/** 市区町村の欄の下の補足 */
+function municipalityNote(code: string, touched: boolean): string {
+  if (describeMunicipality(code) !== null) return '税金と社会保険の計算に使います'
+  return touched ? '一覧に無いコード' : '空のままでも、おおよその額で計算します'
+}
+
 /**
- * 住んでいる市区町村（全国地方公共団体コード）。名前かコードで打てるよう候補を出し、下に名前を出す。
- * 一覧に無いコード（見本の架空のコードなど）は、そう出すだけでエラーにはしない（計算は概算で続く。SPEC §2）。
- * 名前を打って候補を選ばなかったときは、名前が一覧の 1 件にだけ合えばそのコードにし、合わなければ保存せずに候補から選ぶよう出す
+ * 住んでいる市区町村。値は全国地方公共団体コードで持ち、画面には名前だけを出す。
+ * 名前の一部を打つと下に候補が出て、選ぶか、名前が 1 件にだけ合えば決まる（決まったときだけ外へ渡す）。
+ * 決まらない字のまま離れたら、候補から選ぶよう出す。空のまま離れたら、前の値に戻す。
+ *
+ * 候補は `<datalist>` を使わず自分で出す。ブラウザごとに出方が違い、選ぶと欄にコードが入って読めなかったため
  */
 export function MunicipalityField({
   label,
@@ -503,61 +538,125 @@ export function MunicipalityField({
 }: BaseProps & { value: string; onChange: (code: string) => void }) {
   const id = useId()
   const listId = `${id}-list`
-  // 候補（約 1,900 件）は、欄に触れてから作る（開いた直後の描画を軽くする）
-  const [listed, setListed] = useState(false)
-  // 打っている途中の文字は部品が持ち、コードに直せたときだけ外へ渡す（「横浜市」をそのまま保存しない）
-  const [text, setText] = useState(value)
-  const [error, setError] = useState<string | null>(null)
+  // 打っている途中の文字は部品が持ち、コードに直せたときだけ外へ渡す（「横浜」をそのまま保存しない）
+  const [text, setText] = useState(() => municipalityText(value, touched))
+  // 打った字がまだ 1 件に決まっていないか。理由の行は、打っている途中には出さず、離れたときに出す
+  const [unresolved, setUnresolved] = useState(false)
+  const [showError, setShowError] = useState(false)
+  const [suggestions, setSuggestions] = useState<readonly Municipality[]>([])
+  const [activeIndex, setActiveIndex] = useState(-1)
   const [synced, setSynced] = useState(value)
   if (value !== synced) {
     setSynced(value)
-    setText(value)
-    setError(null)
+    setText(municipalityText(value, touched))
+    setUnresolved(false)
+    setShowError(false)
+    setSuggestions([])
   }
-  const described = value.trim() === '' ? null : describeMunicipality(value)
-  const note = described ?? (value.trim() === '' ? null : '一覧に無いコード')
+
+  const suggest = (next: readonly Municipality[]) => {
+    setSuggestions(next)
+    setActiveIndex(-1)
+  }
+
+  const choose = (item: Municipality) => {
+    setText(municipalityLabel(item))
+    setUnresolved(false)
+    setShowError(false)
+    suggest([])
+    setSynced(item.code)
+    onChange(item.code)
+  }
+
+  const open = suggestions.length > 0
+  const error = showError ? '候補から選んでください（例：横浜市）' : null
   return (
-    <FieldRow id={id} label={label} touched={touched} error={error ?? issue ?? null} note={note}>
+    <FieldRow
+      id={id}
+      label={label}
+      touched={touched}
+      error={error ?? issue ?? null}
+      note={municipalityNote(value, touched)}
+    >
       <input
         id={id}
         type="text"
-        className="field__input field__input--code"
-        list={listId}
-        placeholder="市区町村名かコード"
+        role="combobox"
+        autoComplete="off"
+        className="field__input field__input--municipality"
+        placeholder="例：横浜市"
         value={text}
-        aria-invalid={error !== null || Boolean(issue)}
-        onFocus={() => setListed(true)}
-        onBlur={() => {
-          // 打ち終えたら、保存したコードの形に揃える（直せない文字は、直してもらうため残す）
-          if (error === null) setText(value)
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+        aria-invalid={unresolved || Boolean(issue)}
+        // 決まった名前が入っているときに押したら、そのまま打ち直せるように全部を選んでおく。
+        // 決まらない字が残っているときは、すぐ選べるように候補を出す（「次へ」で止めて欄に戻したときも）
+        onFocus={(event) => {
+          if (unresolved) suggest(searchMunicipalities(text))
+          else event.target.select()
         }}
         onChange={(event) => {
           const next = event.target.value
           setText(next)
+          setShowError(false)
           const code = resolveMunicipality(next)
-          if (code === null) {
-            setError('候補から選んでください')
-            return
-          }
-          setError(null)
+          // 「東京都」のような都道府県だけの字は、続けて市区町村を選べるよう候補を出したままにする
+          suggest(code === null || isPrefectureCode(code) ? searchMunicipalities(next) : [])
+          setUnresolved(code === null && next.trim() !== '')
+          if (code === null) return
           setSynced(code)
           onChange(code)
         }}
+        onKeyDown={(event) => {
+          // 日本語の変換を決める Enter や矢印では、候補を動かさない
+          if (!open || event.nativeEvent.isComposing) return
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const last = suggestions.length - 1
+            const index =
+              event.key === 'ArrowDown'
+                ? Math.min(activeIndex + 1, last)
+                : Math.max(activeIndex - 1, 0)
+            setActiveIndex(index)
+            document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: 'nearest' })
+          } else if (event.key === 'Enter') {
+            const item = suggestions[activeIndex]
+            if (item === undefined) return
+            event.preventDefault()
+            choose(item)
+          } else if (event.key === 'Escape') {
+            suggest([])
+          }
+        }}
+        onBlur={() => {
+          suggest([])
+          if (unresolved) {
+            setShowError(true)
+            return
+          }
+          setText(municipalityText(value, touched))
+        }}
       />
-      {listed ? <MunicipalityOptions id={listId} /> : null}
+      {open ? (
+        <ul className="field__suggestions" id={listId} role="listbox" aria-label={`${label}の候補`}>
+          {suggestions.map((item, index) => (
+            <li
+              key={item.code}
+              id={`${listId}-${index}`}
+              className="field__suggestion"
+              role="option"
+              aria-selected={index === activeIndex}
+              // 押したときに欄からフォーカスが外れると、選ぶ前に候補が閉じる
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(item)}
+            >
+              {municipalityLabel(item)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </FieldRow>
   )
 }
-
-/** 市区町村の候補。中身は変わらないので、ほかの欄を直したときに作り直さない（memo） */
-const MunicipalityOptions = memo(function MunicipalityOptions({ id }: { id: string }) {
-  return (
-    <datalist id={id}>
-      {municipalityOptions().map((item) => (
-        <option key={item.code} value={item.code}>
-          {item.name === item.prefecture ? item.name : `${item.prefecture} ${item.name}`}
-        </option>
-      ))}
-    </datalist>
-  )
-})

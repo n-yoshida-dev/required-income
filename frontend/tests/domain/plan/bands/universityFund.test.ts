@@ -1,5 +1,5 @@
 /**
- * 大学資金のカード → 帯（`bands/universityFund.ts`）と、児童手当を回す・回さないの切り替え（子の費用のカードとの受け渡し）のテスト。
+ * 大学資金のカード → 帯（`bands/universityFund.ts`）と、児童手当を回す・回さないの切り替え（子どもの費用のカードとの受け渡し）のテスト。
  * 完了条件（T10）は、積立の到達額を閉じた式（年金終価係数）で手計算して突き合わせる。
  * 金額は児童手当・大学の学費の制度データ（data/benefit/child-allowance.json・data/education/university-cost.json）と架空の値。
  */
@@ -55,7 +55,7 @@ const child = (overrides: Partial<ChildProfile> = {}): ChildProfile => ({
   ...overrides,
 })
 
-/** 大学資金のカード（既定：児童手当を回す・子の名義の NISA・貯まっている額 0） */
+/** 大学資金のカード（初期値：児童手当を回す・子の名義の NISA・すでに貯めた額 0） */
 const card = (overrides: Partial<UniversityGoal> = {}): UniversityGoal => ({
   id: 'goal-uni',
   enabled: true,
@@ -68,7 +68,7 @@ const card = (overrides: Partial<UniversityGoal> = {}): UniversityGoal => ({
   ...overrides,
 })
 
-/** 子の費用のカード（雛形：すべて公立） */
+/** 子どもの費用のカード（雛形：すべて公立） */
 const childCostCard = (overrides: Partial<ChildCostGoal> = {}): ChildCostGoal => ({
   ...childCostGoalTemplate(defaults, 'child-a'),
   id: 'goal-kid',
@@ -191,7 +191,7 @@ describe('完了条件（T10）', () => {
 })
 
 describe('進路（D37）', () => {
-  it('進路を替えると、目標額がその進路の額に替わり、家計から足す月額も替わる（重い進路ほど多い）', () => {
+  it('進路を替えると、目標額がその進路の額に替わり、家計からの積立月額も替わる（重い進路ほど多い）', () => {
     const monthlyOf = (goal: UniversityGoal) => {
       const plan = universityFundPlan(goal, contextOf([goal]))
       if (plan === null) throw new Error('積立の答えが出ない')
@@ -265,11 +265,11 @@ describe('置き場と利率', () => {
   })
 })
 
-describe('児童手当を回す・回さない（子の費用のカードとの受け渡し）', () => {
+describe('児童手当を回す・回さない（子どもの費用のカードとの受け渡し）', () => {
   /** 2 枚のカードを帯にする */
   const bandsOf = (goals: Goal[]) => expandPlan(planWith(goals), defaults, tables)
 
-  it('回さない：大学資金のカードは earmarked を出さず、子の費用のカードが収入の帯で出す', () => {
+  it('回さない：大学資金のカードは earmarked を出さず、子どもの費用のカードが収入の帯で出す', () => {
     const bands = bandsOf([childCostCard(), card({ allocateChildAllowance: false })])
     expect(bands.filter((b) => b.kind === 'earmarked')).toEqual([])
     expect(bands.filter((b) => b.label === '児童手当（1人目）').map((b) => b.goalId)).toEqual([
@@ -285,7 +285,7 @@ describe('児童手当を回す・回さない（子の費用のカードとの�
     expect(plan?.reached.allowance).toBe(0)
   })
 
-  it('回す：子の費用のカードは児童手当の帯を出さず、どの月も収入と earmarked が重ならない', () => {
+  it('回す：子どもの費用のカードは児童手当の帯を出さず、どの月も収入と earmarked が重ならない', () => {
     const bands = bandsOf([childCostCard(), card()])
     expect(bands.filter((b) => b.goalId === 'goal-kid' && b.label.startsWith('児童手当'))).toEqual(
       [],
@@ -309,7 +309,7 @@ describe('児童手当を回す・回さない（子の費用のカードとの�
     expect(covered('earmarked').size).toBe(216)
   })
 
-  it('大学資金のカードをオフにすると、回す設定のままでも子の費用のカードの収入の帯が戻る', () => {
+  it('大学資金のカードをオフにすると、回す設定のままでも子どもの費用のカードの収入の帯が戻る', () => {
     const bands = bandsOf([childCostCard(), card({ enabled: false })])
     expect(bands.filter((b) => b.kind === 'earmarked')).toEqual([])
     expect(byLabel(bands, '児童手当（1人目）', 'income')).toEqual([
@@ -318,13 +318,13 @@ describe('児童手当を回す・回さない（子の費用のカードとの�
     ])
   })
 
-  it('子の費用のカードをオフにして回すなら、児童手当は earmarked だけ', () => {
+  it('子どもの費用のカードをオフにして回すなら、児童手当は earmarked だけ', () => {
     const bands = bandsOf([childCostCard({ enabled: false }), card()])
     const allowance = bands.filter((b) => b.label === '児童手当（1人目）')
     expect(allowance.map((b) => b.kind)).toEqual(['earmarked', 'earmarked'])
   })
 
-  it('要件：回す／回さないで、要る手取りへの入り方が変わる（子の費用はちょうど児童手当の分、大学資金の積立も変わる）', () => {
+  it('要件：回す／回さないで、要る手取りへの入り方が変わる（子どもの費用はちょうど児童手当の分、大学資金の積立も変わる）', () => {
     const needIn = (goals: Goal[], year: number) => {
       const need = yearlyNeeds(bandsOf(goals), BASE, year).find((y) => y.year === year)
       const of = (goalId: string) => need?.byGoal.find((g) => g.goalId === goalId)?.annual ?? 0
@@ -338,9 +338,9 @@ describe('児童手当を回す・回さない（子の費用のカードとの�
     const year = 2036
     const on = needIn([childCostCard(), card()], year)
     const off = needIn([childCostCard(), card({ allocateChildAllowance: false })], year)
-    // 2036 年は 3 歳以上：月 10,000 × 12 = 120,000。回さなければ子の費用の要る額が 120,000 減る（収入の帯）
+    // 2036 年は 3 歳以上：月 10,000 × 12 = 120,000。回さなければ子どもの費用の要る額が 120,000 減る（収入の帯）
     expect(on.kid - off.kid).toBe(FROM_3 * 12)
-    // 回すと earmarked は要る手取りに入らないかわりに、家計から足す積立が減る
+    // 回すと earmarked は要る手取りに入らないかわりに、家計からの積立積立が減る
     const monthly = (goal: UniversityGoal) =>
       universityFundPlan(goal, contextOf([goal]))?.householdMonthly ?? NaN
     expect(on.uni).toBe(monthly(card()) * 12)
@@ -377,7 +377,7 @@ describe('届いている・期限が過ぎた（知らせ）', () => {
   const noticesOf = (goals: Goal[], overrides: Partial<LifePlan> = {}) =>
     evaluate(planWith(goals, overrides), tables, defaults).notices
 
-  it('貯まっている額だけで目標額を超えていれば、家計の月額は 0 で 0 円の帯を出し、知らせは withSaved: true', () => {
+  it('すでに貯めた額だけで目標額を超えていれば、家計の月額は 0 で 0 円の帯を出し、知らせは withSaved: true', () => {
     const goal = card({ targetAmount: 3600000, saved: 3900000 })
     const plan = universityFundPlan(goal, contextOf([goal]))
     expect(plan?.householdMonthly).toBe(0)
@@ -400,7 +400,7 @@ describe('届いている・期限が過ぎた（知らせ）', () => {
     ])
   })
 
-  it('回さないカード・家計から足すカードには「児童手当で届く」を出さない', () => {
+  it('回さないカード・家計からの積立カードには「児童手当で届く」を出さない', () => {
     const small = card({ targetAmount: 2900000, allocateChildAllowance: false, saved: 3000000 })
     expect(noticesOf([small]).some((n) => n.kind === 'allowanceCovers')).toBe(false)
     expect(noticesOf([card()]).some((n) => n.kind === 'allowanceCovers')).toBe(false)

@@ -176,6 +176,53 @@ describe('消している途中の数字（T34）', () => {
     expect(received.at(-1)).toBe(300_000)
   })
 
+  describe('既定値のままの欄に打って消したとき（T48）', () => {
+    /** 直した印も持つ親。`onRestore` で印を外す */
+    function renderMarked(touched: boolean) {
+      const seen = { value: 300_000, touched }
+      function Holder() {
+        const [state, setState] = useState({ value: 300_000, touched })
+        const take = (value: number, mark: boolean) => {
+          Object.assign(seen, { value, touched: mark })
+          setState({ value, touched: mark })
+        }
+        return (
+          <MoneyField
+            label="生活費"
+            {...state}
+            onChange={(value) => take(value, true)}
+            onRestore={(value) => take(value, false)}
+          />
+        )
+      }
+      render(<Holder />)
+      return { input: screen.getByRole<HTMLInputElement>('textbox'), seen }
+    }
+    const type = (input: HTMLInputElement, ...texts: string[]) => {
+      fireEvent.focus(input)
+      for (const value of texts) fireEvent.change(input, { target: { value } })
+      fireEvent.blur(input)
+    }
+
+    it('値が戻り、直した印も外れる。途中で既定値と同じ数を通っても同じ', () => {
+      const { input, seen } = renderMarked(false)
+      type(input, '5', '')
+      expect(seen).toEqual({ value: 300_000, touched: false })
+      type(input, '3', '30', '')
+      expect(seen).toEqual({ value: 300_000, touched: false })
+      expect(input.value).toBe('30')
+    })
+
+    it('同じ額を打って離れたら、直した印は付いたまま', () => {
+      const { input, seen } = renderMarked(false)
+      type(input, '3', '30')
+      expect(seen).toEqual({ value: 300_000, touched: true })
+      // もう自分の数字なので、あとで消して離れても印は外れない
+      type(input, '3', '')
+      expect(seen).toEqual({ value: 300_000, touched: true })
+    })
+  })
+
   it('範囲の外の数は欄に残して直してもらうが、計算と保存は欄に入ったときの値に戻す', () => {
     const received: number[] = []
     function Holder() {

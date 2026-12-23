@@ -39,7 +39,7 @@ describe('stairsGeometry', () => {
     expect(geometry.expectedLabel).toBeNull()
   })
 
-  it('比べる相手が無ければ、比べる線は空（「ながめる」の描き方は変わらない）', () => {
+  it('比べる相手が無ければ、比べる線は空（「結果」の描き方は変わらない）', () => {
     const steps = [step(2026, 2030, 5000000, 5000000), step(2031, 2035, 10000000, 5000000)]
     const alone = stairsGeometry(steps)
     expect(alone.comparePath).toBe('')
@@ -123,7 +123,7 @@ describe('stairsGeometry', () => {
     expect(massPath).toBe(`M0 500 H500 V0 H1000 V${FRAME_SIZE} H0 Z`)
   })
 
-  it('見込みでも届かない段だけ short で、見込みの線から要る年収までを足りない所にする', () => {
+  it('見込みでも届かない段だけ short で、見込みの線から必要な年収までを足りない所にする', () => {
     const { bars, gapRects } = stairsGeometry([
       step(2026, 2030, 9000000, 9000000),
       step(2031, 2040, 12000000, 9000000),

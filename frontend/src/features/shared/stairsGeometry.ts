@@ -44,13 +44,13 @@ export type StairsRules = {
    */
   unsolvedHeadroom: number
   /**
-   * 比べる相手（「見直す」の今の計画）の線を描くのに要る、案の線との高さの差（図の高さに対する割合）。
+   * 比べる相手（「試算」の今の計画）の線を描くのに要る、案の線との高さの差（図の高さに対する割合）。
    * これより近い所は描かない（同じ太さの線が少しずれて重なると、太い 1 本に見える）
    */
   minCompareGap: number
   /**
    * 比べる相手の線を避けて「見込み ◯万円」の札を置くときの、札の高さの帯（図の高さに対する割合）。
-   * 札の字（1.25rem）と線からの間（0.25rem）を、いちばん低い図（「見直す」のスマホの 5.5rem）で割った値に余裕を足した
+   * 札の字（1.25rem）と線からの間（0.25rem）を、いちばん低い図（「試算」のスマホの 5.5rem）で割った値に余裕を足した
    */
   expectedLabelBand: number
 }
@@ -76,7 +76,7 @@ export const STAIRS_RULES: StairsRules = {
   minEndLabelWidth: 0.25,
   minExpectedLabelWidth: 0.33,
   unsolvedHeadroom: 0.15,
-  // 「見直す」のスマホの図（5.5rem ＝ 88px）で約 3px
+  // 「試算」のスマホの図（5.5rem ＝ 88px）で約 3px
   minCompareGap: 0.035,
   // 1.5rem（24px）÷ 88px ≒ 0.27 に余裕を足した
   expectedLabelBand: 0.3,
@@ -94,7 +94,7 @@ export type StairBar = {
   hitX: number
   /** 押す所の幅（0〜1）。`minHitWidth` 以上（段が多すぎるときは等分） */
   hitWidth: number
-  /** 要る世帯年収の高さ（0〜1。0 円が 0、枠の上端が 1）。解けない段は 1 */
+  /** 必要な世帯年収の高さ（0〜1。0 円が 0、枠の上端が 1）。解けない段は 1 */
   top: number
   /** 見込みの世帯年収の高さ（0〜1） */
   expected: number
@@ -128,7 +128,7 @@ export type ExpectedLabel = {
 /** 図の全体 */
 export type StairsGeometry = {
   bars: StairBar[]
-  /** 要る世帯年収の階段の線（SVG の path の d） */
+  /** 必要な世帯年収の階段の線（SVG の path の d） */
   profilePath: string
   /** 階段の面（線の下から 0 円まで） */
   massPath: string
@@ -141,7 +141,7 @@ export type StairsGeometry = {
   /** 見込みの札。置ける段が無ければ null */
   expectedLabel: ExpectedLabel | null
   /**
-   * 比べる相手（「見直す」の今の計画）の要る世帯年収の線。`steps` と同じ目盛り（横の年・縦の 0 円から）で描く。
+   * 比べる相手（「試算」の今の計画）の必要な世帯年収の線。`steps` と同じ目盛り（横の年・縦の 0 円から）で描く。
    * 比べる相手が無ければ空文字
    */
   comparePath: string
@@ -156,7 +156,7 @@ const UNSOLVED_LABEL = '—'
 /**
  * 段の並びから図の形を作る。段が無ければ棒も線も無い形を返す。
  *
- * `compare`（「見直す」の今の計画）を渡すと、その要る世帯年収の線（`comparePath`）も返す。
+ * `compare`（「試算」の今の計画）を渡すと、その必要な世帯年収の線（`comparePath`）も返す。
  * 目盛りは 2 つに共通にする（横は 2 つの年を合わせた幅、縦は 0 円から 2 つのいちばん高い所まで）。押す所・字・札は `steps` だけから決める
  */
 export function stairsGeometry(
@@ -400,7 +400,7 @@ function isotonic(values: readonly number[]): number[] {
   return blocks.flatMap((block) => Array<number>(block.size).fill(block.sum / block.size))
 }
 
-/** 要る世帯年収の線（左上から右へ、段ごとに縦に動いて横へ）。段が無ければ空文字 */
+/** 必要な世帯年収の線（左上から右へ、段ごとに縦に動いて横へ）。段が無ければ空文字 */
 function profile(bars: readonly StairOutline[]): string {
   return bars
     .map((bar, index) => {

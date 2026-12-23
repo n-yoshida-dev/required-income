@@ -64,7 +64,7 @@ const bandsOf = (goal: CarGoal, overrides: Partial<LifePlan> = {}): Band[] =>
 const byLabel = (bands: readonly Band[], label: string): Band[] =>
   bands.filter((band) => band.label === label)
 
-/** 車の帯だけで数えた、年ごとの要る手取り（年 → 円） */
+/** 車の内訳だけで数えた、年ごとの要る手取り（年 → 円） */
 const annualOf = (bands: readonly Band[], base = BASE): Map<number, number> =>
   new Map(yearlyNeeds(bands, base, LAST_YEAR).map((y) => [y.year, y.requiredNet]))
 
@@ -73,7 +73,7 @@ const totalOf = (bands: readonly Band[], base = BASE): number =>
   [...annualOf(bands, base).values()].reduce((sum, value) => sum + value, 0)
 
 describe('完了条件（T8）：車の代金を二重に数えない', () => {
-  it('現金：13 年間の合計が「最初の車の代金 − 貯まっている額」＋ 維持費 ＋ 次の車の積立と、手計算どおりに合う', () => {
+  it('現金：13 年間の合計が「最初の車の代金 − すでに貯めた額」＋ 維持費 ＋ 次の車の積立と、手計算どおりに合う', () => {
     const bands = bandsOf(car({ saved: 480000 }))
     // 最初の車：（336 万 − 48 万）÷ 24 か月（2031-01 → 2033-01）= 120,000
     expect(byLabel(bands, '車の積立')).toEqual([
@@ -112,7 +112,7 @@ describe('完了条件（T8）：車の代金を二重に数えない', () => {
     ])
     const repayment = byLabel(bands, '車のローンの返済')[0]
     expect((repayment?.monthly ?? 0) * 60).toBe(3360000)
-    // ローンでは貯まっている額を使わない（返済は 48 万を引かない）。合計 = 価格 ＋ 維持費 ＋ 次の車の積立
+    // ローンではすでに貯めた額を使わない（返済は 48 万を引かない）。合計 = 価格 ＋ 維持費 ＋ 次の車の積立
     expect(totalOf(bands)).toBe(3360000 + 2640000 + 3960000)
   })
 
@@ -198,7 +198,7 @@ describe('carBands：細部', () => {
     expect(bands.map((b) => b.label)).toEqual(['車の積立', '車の維持費'])
   })
 
-  it('貯まっている額が価格以上なら、車の積立は 0 円の帯', () => {
+  it('すでに貯めた額が価格以上なら、車の積立は 0 円の帯', () => {
     expect(byLabel(bandsOf(car({ saved: 4000000 })), '車の積立')[0]?.monthly).toBe(0)
   })
 
@@ -263,7 +263,7 @@ describe('もう持っている車（買う月が起点の月以前）', () => {
     })
   })
 
-  it('現金：代金は払い終えているので積立は出さない（貯まっている額は使わない）', () => {
+  it('現金：代金は払い終えているので積立は出さない（すでに貯めた額は使わない）', () => {
     const bands = bandsOf(car({ purchaseYear: 2027, saved: 480000 }))
     expect(bands.map((b) => b.label)).toEqual(['車の維持費', '次の車の積立'])
   })
@@ -300,7 +300,7 @@ describe('今年買う車（買う年が起点の年）。T37', () => {
     expect(byLabel(bands, '車の積立')).toEqual([
       expect.objectContaining({ monthly: 490000, from: base, to: yearMonth(2031, 12) }),
     ])
-    // 積立の合計が（価格 − 貯まっている額）に届く（代金が消えない）
+    // 積立の合計が（価格 − すでに貯めた額）に届く（代金が消えない）
     const saving = byLabel(bands, '車の積立')[0]
     expect((saving?.monthly ?? 0) * 6).toBe(3360000 - 420000)
   })
@@ -338,7 +338,7 @@ describe('carBands：契約違反は投げる', () => {
   it.each<[string, Partial<CarGoal>]>([
     ['価格が負', { price: -1 }],
     ['維持費が整数でない', { monthlyUpkeep: 1.5 }],
-    ['貯まっている額が負', { saved: -1 }],
+    ['すでに貯めた額が負', { saved: -1 }],
     ['買う年が整数でない', { purchaseYear: 2033.5 }],
     ['ローンの年数が 0', { payment: { type: 'loan', years: 0 } }],
     ['買い替えの周期が 0', { replaceEveryYears: 0 }],

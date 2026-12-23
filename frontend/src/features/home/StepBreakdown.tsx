@@ -1,9 +1,9 @@
 /**
  * 段の内訳（SPEC §4.1 の 2）。押した段の下に、白い面で出す（選んだ段の白い柱とつながる。DESIGN.md）。
  *
- * 上から：目標ごとの年額（大きい順。収入の帯は負）→ 1年にかかるお金（要る手取り）→ ＋ 引かれる税金・社会保険 → 要る年収
- * → 見込みの年収と足りない額 → 埋め方の換算（見込みで届かない段だけ。T17）。
- * 数字は `evaluate` の結果をそのまま出す。税・社会保険は「要る年収 − 要る手取り − 残る手取り」の引き算だけ。
+ * 上から：目標ごとの年額（大きい順。収入の帯は負）→ 1年間の支出（要る手取り）→ ＋ 税金・社会保険料 → 必要な年収
+ * → 見込み年収と足りない額 → 埋め方の換算（見込みで届かない段だけ。T17）。
+ * 数字は `evaluate` の結果をそのまま出す。税・社会保険は「必要な年収 − 要る手取り − 残る手取り」の引き算だけ。
  * 残る手取り（税でない余り）は、1 万円以上あるときだけ別の行にする（T44）。
  */
 
@@ -22,12 +22,12 @@ type Props = {
   names: ReadonlyMap<BandOwner, string>
   /** 先頭の大人（本人）の id。換算の行の呼び方（本人・パートナー）を決める（T35）。大人がいなければ null */
   selfId: PersonId | null
-  /** 働く大人がいない計画か（「見直す」の案だけ。解けない段を「出せない」と言う。T43） */
+  /** 働く大人がいない計画か（「試算」の案だけ。解けない段を「出せない」と言う。T43） */
   noWorker?: boolean
 }
 
-/** 要る年収のそばに置く断り書き（SPEC §3.6・§3.7） */
-const GROSS_NOTE = 'いちばん稼ぐ人の収入を上げた場合'
+/** 必要な年収のそばに置く断り書き（SPEC §3.6・§3.7） */
+const GROSS_NOTE = '収入が多い人の年収を上げた場合'
 /** 残る手取りを行に出す最小の額（円） */
 const SURPLUS_ROW_MIN = 10000
 
@@ -115,7 +115,7 @@ export function StepBreakdown({ step, conversions, names, selfId, noWorker = fal
       </p>
 
       {fills.length === 0 ? null : (
-        <ul className="fills" aria-label="埋め方の換算">
+        <ul className="fills" aria-label="足りない分の補い方">
           {fills.map((fill) => (
             <li key={fill.key} className="fills__row">
               <span className="fills__name">{fill.name}</span>

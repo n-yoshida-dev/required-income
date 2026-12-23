@@ -17,7 +17,7 @@ const KIND_NAME: Record<Exclude<Goal['kind'], 'custom'>, string> = {
   retirement: '老後資金',
   home: '家',
   car: '車',
-  childCost: '子の費用',
+  childCost: '子どもの費用',
 }
 
 /** 目標カード 1 枚の名前。子ごとのカードは「（1人目）」、2 枚以上ある車・家は「（2台目）」のように順を添える */

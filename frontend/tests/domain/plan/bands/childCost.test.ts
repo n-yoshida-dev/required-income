@@ -79,7 +79,7 @@ const child = (overrides: Partial<ChildProfile> = {}): ChildProfile => ({
   ...overrides,
 })
 
-/** 子の費用のカード（既定：すべて公立・塾なし・習い事は平均・保育なし） */
+/** 子どもの費用のカード（初期値：すべて公立・塾なし・習い事は平均・保育なし） */
 const card = (overrides: Partial<ChildCostGoal> = {}): ChildCostGoal => ({
   id: 'goal-kid',
   enabled: true,

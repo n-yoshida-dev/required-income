@@ -3,11 +3,11 @@
  *
  * 期間は起点の月から高校 3 年の 3 月まで（使う月＝大学 1 年の 4 月の前まで。`universityUseMonth`）。
  *
- * - 「児童手当」`earmarked`：児童手当を回すとき。その子の児童手当の月額をそのまま（要る手取りに入れない。子の費用のカードは収入の帯を出さない）
- * - 「大学資金の積立」`saving`：家計から足す月額。目標額から、貯まっている額と児童手当を使う月の価値に直して引いた残りを、
+ * - 「児童手当」`earmarked`：児童手当を回すとき。その子の児童手当の月額をそのまま（要る手取りに入れない。子どもの費用のカードは収入の帯を出さない）
+ * - 「大学資金の積立」`saving`：家計からの積立月額。目標額から、すでに貯めた額と児童手当を使う月の価値に直して引いた残りを、
  *   利回り（子の名義の NISA は前提の利回り、預金は 0）で積む月額にして解く（`bands/fund.ts`）。届いていれば 0 円の帯
  *
- * 帯の名前に子の順を添える（「大学資金の積立（1人目）」）。子の費用のカードと同じ理由（段の理由は帯の名前だけを出す）。
+ * 帯の名前に子の順を添える（「大学資金の積立（1人目）」）。子どもの費用のカードと同じ理由（段の理由は帯の名前だけを出す）。
  * 使う月が起点の月以前（もう高校を出た）なら帯を出さない（知らせ `fundDeadlinePast` は `evaluate` の役目）。
  * 帯は「ずっと」の終わりで切り詰めない（老後資金と同じ。積み立てる期間は使う月で決まり、要る手取りは階段の年だけ数える）。
  */
@@ -34,7 +34,7 @@ const VEHICLES: readonly UniversityGoal['vehicle'][] = ['childNisa', 'deposit']
 /** 大学資金のカードの入力が契約どおりかを確かめる。違えば投げる */
 export function assertUniversityGoal(goal: UniversityGoal): void {
   assertNonNegativeYen(goal.targetAmount, '大学資金の目標額')
-  assertNonNegativeYen(goal.saved, '大学資金の貯まっている額')
+  assertNonNegativeYen(goal.saved, '大学資金のすでに貯めた額')
   if (!VEHICLES.includes(goal.vehicle)) {
     throw new RangeError(
       `大学資金の置き場は childNisa か deposit で指定してください: ${goal.vehicle}`,

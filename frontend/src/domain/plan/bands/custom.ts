@@ -30,7 +30,7 @@ export function customBands(goal: CustomGoal, ctx: BandContext): Band[] {
   if ((goal.direction as string) !== 'expense') {
     throw new RangeError(`一度きりのカード「${goal.name}」は支出だけです: ${goal.direction}`)
   }
-  assertNonNegativeYen(goal.saved, `「${goal.name}」の貯まっている額`)
+  assertNonNegativeYen(goal.saved, `「${goal.name}」のすでに貯めた額`)
   assertYearMonth(goal.at, `「${goal.name}」の使う月`)
 
   // 使う月が今月か過ぎていれば、積み立てる月が無い。帯は出さない（知らせは evaluate の役目）

@@ -7,9 +7,10 @@
  * - 案内のあいだ（`guide` がある）だけ、仮の値の注・保存の注・済みの印を出す
  *
  * 計画を持つのは呼び出し側（`app/router.tsx`）。ここは入力を並べ、直した計画の次の形を `onEdit` で渡すだけ。
- * 見本の世帯のままのときは入力を止め、「自分の数字にする」を 1 つだけ出す（押すと目標カードの無い自分の計画が始まり、家族へ移る）。
- * 自分の計画のあいだは、目標のページのいちばん下に「見本の世帯に戻す」を出す（2 回押し。押すと保存を消して「ながめる」へ移る）。
- * 「ながめる」の目標の一覧から `/plan/goals?goal=<id>` で来たら、そのカードを開いて見える所まで送る。
+ * 見本の世帯のままのときは入力を止め、「自分の数字で試す」を 1 つだけ出す（押すと目標カードの無い自分の計画が始まり、家族へ移る）。
+ * 自分の計画のあいだは、目標のページのいちばん下に「見本の世帯に戻す」を出す（2 回押し。押すと保存を消して「結果」へ移る）。
+ * 目標の区分では、足せる物の行を押すと `?add=<種類>` で 1 つだけを聞く画面になる（T46・D55）。ボタンを押すまで計画には入れない。
+ * 「結果」の目標の一覧から `/plan/goals?goal=<id>` で来たら、そのカードを開いて見える所まで送る。
  */
 
 import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -20,6 +21,8 @@ import { ownGoalCount } from '../home/homeStart'
 import { ConfirmButton } from '../shared/ConfirmButton'
 import { SAVE_FAILED_LEAD } from '../shared/saveFailedText'
 import { StartOwnButton, StorageProblemAlert } from '../shared/StartOwn'
+import { AddGoalForm } from './AddGoalForm'
+import { addChoices, appendDraft, type GoalDraft } from './addGoals'
 import { FamilySection } from './FamilySection'
 import { followRetirementYear } from './followRetirement'
 import { GoalCards } from './GoalCards'
@@ -49,7 +52,7 @@ type Props = {
   guide: Guide | null
   /** 画面に出す計画（直している途中の物。問題があれば、まだ保存も計算もしていない） */
   plan: LifePlan
-  /** 最後に計算できた計画（「ながめる」が出している物）。カードの重さはこれで出す */
+  /** 最後に計算できた計画（「結果」が出している物）。カードの重さはこれで出す */
   evaluatedPlan: LifePlan
   /** 最後に計算できた計画のいちばん高い段（重さの基準。計算できていなければ null） */
   peak: PeakGross | null
@@ -57,7 +60,7 @@ type Props = {
   issues: PlanIssues
   /** `sample` なら見本の世帯のまま */
   origin: 'sample' | 'saved'
-  /** 保存があったのに見本で開いた訳（あれば「自分の数字にする」を 2 回押しにする） */
+  /** 保存があったのに見本で開いた訳（あれば「自分の数字で試す」を 2 回押しにする） */
   storageProblem: StorageProblem | null
   /** 年が明けて見込みを今の年収に移した知らせ（無ければ何も描かない） */
   outlookMoved: ReactNode
@@ -67,6 +70,9 @@ type Props = {
   commitError: string | null
   /** 端末に保存できなかった */
   saveFailed: boolean
+  /** 足す前の書きかけの目標（種類ごとに 1 つ。ほかの画面を見て戻っても残す） */
+  goalDrafts: readonly GoalDraft[]
+  onGoalDraft: (draft: GoalDraft) => void
   /** 直した計画と印を渡す */
   onEdit: (plan: LifePlan, touched: string[]) => void
   /** 見本の世帯から自分の計画を始める */
@@ -108,6 +114,8 @@ export function PlanPage({
   notices,
   commitError,
   saveFailed,
+  goalDrafts,
+  onGoalDraft,
   onEdit,
   onStartOwn,
   onBackToSample,
@@ -121,6 +129,17 @@ export function PlanPage({
   const impacts = useGoalImpacts(evaluatedPlan)
   const [searchParams] = useSearchParams()
   const linkedGoal = searchParams.get('goal')
+  // 1 つだけ聞く目標。もう足した物（大学・老後資金）や知らない名前なら、足せる物の並びを出す
+  const addKey = section === 'goals' && origin !== 'sample' ? searchParams.get('add') : null
+  const adding = addKey === null ? null : addChoices(plan).find((choice) => choice.key === addKey)
+  const draft: GoalDraft | null =
+    adding == null
+      ? null
+      : (goalDrafts.find((other) => other.key === adding.key) ?? {
+          key: adding.key,
+          goal: adding.goal,
+          touched: [],
+        })
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(
     () => new Set(linkedGoal === null ? [] : [linkedGoal]),
   )
@@ -128,7 +147,7 @@ export function PlanPage({
   const alertsRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
-  // 区分が変わったら、先頭へ送って題へフォーカスを移す。目標の一覧から来たら、そのカードを見える所まで送る
+  // 区分か聞く目標が変わったら、先頭へ送って題へフォーカスを移す。目標の一覧から来たら、そのカードを見える所まで送る
   useEffect(() => {
     if (linkedGoal !== null) {
       const card = document.getElementById(`goal-${linkedGoal}`)
@@ -138,7 +157,7 @@ export function PlanPage({
     }
     scrollToTop()
     titleRef.current?.focus({ preventScroll: true })
-  }, [section, linkedGoal])
+  }, [section, linkedGoal, addKey])
 
   /** 直した計画を渡す。直していない老後資金の期限は、大人の直しに付いてこさせる（T44） */
   const commit = (next: LifePlan, nextTouched: string[]) =>
@@ -156,6 +175,11 @@ export function PlanPage({
           key,
         ),
       ),
+    restore: (key, next) =>
+      commit(
+        next,
+        touched.filter((other) => other !== key),
+      ),
     add: (next) => commit(next, [...touched]),
     remove: (prefix, next) =>
       commit(
@@ -169,38 +193,61 @@ export function PlanPage({
   const isSample = origin === 'sample'
   const previous = previousSection(section)
   const next = nextSection(section)
-  // 自分で足した目標（子の費用のカードは子ごとに付くので数えない）
+  // 自分で足した目標（子どもの費用のカードは子ごとに付くので数えない）
   const ownGoals = ownGoalCount(plan.goals)
   const sectionNote = SECTION_NOTES[section]
+  const title = adding?.title ?? SECTION_TITLES[section]
 
   /** 区分へ移る（URL を替える。先頭へ送るのと題へのフォーカスは上の effect） */
   const goTo = (target: PlanSectionId) => {
     void navigate(`/plan/${target}`)
   }
 
-  /**
-   * 誤りがあれば、その最初の欄へフォーカスを移して true を返す（進めない）。
-   * 畳みやカードの中の欄なら開く。この区分に誤りの欄が無ければ（ほかの区分の欄をまたぐ問題・計算できない理由）、上の知らせへ送る
-   */
-  const stopAtProblem = (): boolean => {
+  /** 今のページに誤りがあれば、その最初の欄へフォーカスを移して true を返す。畳みやカードの中の欄なら、外側も含めて開く */
+  const focusInvalid = (): boolean => {
     const invalid = contentRef.current?.querySelector<HTMLElement>(INVALID_SELECTOR) ?? null
-    if (invalid === null && issues.size === 0 && commitError === null) return false
-    if (invalid === null) {
-      const alerts = alertsRef.current
-      if (alerts !== null) {
-        if (typeof alerts.scrollIntoView === 'function') alerts.scrollIntoView()
-        alerts.focus({ preventScroll: true })
-      }
-      return true
+    if (invalid === null) return false
+    for (
+      let fold = invalid.closest('details');
+      fold !== null;
+      fold = fold.parentElement?.closest('details') ?? null
+    ) {
+      fold.open = true
     }
-    const fold = invalid.closest('details')
-    if (fold !== null && !fold.open) fold.open = true
     const target = invalid.matches(INPUT_SELECTOR)
       ? invalid
       : invalid.parentElement?.querySelector<HTMLElement>(INPUT_SELECTOR)
     if (target !== null && target !== undefined) target.focus()
     else if (typeof invalid.scrollIntoView === 'function') invalid.scrollIntoView()
     return true
+  }
+
+  /** 誤りがあれば進めずに true を返す。この区分に誤りの欄が無ければ（ほかの区分の欄をまたぐ問題・計算できない理由）、上の知らせへ送る */
+  const stopAtProblem = (): boolean => {
+    if (focusInvalid()) return true
+    if (issues.size === 0 && commitError === null) return false
+    const alerts = alertsRef.current
+    if (alerts !== null) {
+      if (typeof alerts.scrollIntoView === 'function') alerts.scrollIntoView()
+      alerts.focus({ preventScroll: true })
+    }
+    return true
+  }
+
+  /** 1 つだけ聞く画面から、足せる物の並びへ戻る（ブラウザの「戻る」で聞く画面へ戻らないよう置き換える） */
+  const closeAdding = () => {
+    void navigate('/plan/goals', { replace: true })
+  }
+
+  /** 聞いた目標を計画に足して、並びへ戻る。誤りがあれば足さない */
+  const addDraft = (added: GoalDraft) => {
+    if (focusInvalid()) return
+    const next = appendDraft(plan, touched, added)
+    // 計画の切り替えと移動を 1 回で描く（足せる物から消えた種類の画面を、途中で描かない）
+    startTransition(() => {
+      commit(next.plan, next.touched)
+      closeAdding()
+    })
   }
 
   /** 「次へ」：誤りが無ければ、今の区分を済みにして次の区分へ */
@@ -210,7 +257,7 @@ export function PlanPage({
     goTo(target)
   }
 
-  /** 最後のボタン：誤りが無ければ、案内を終えて「ながめる」の先頭へ */
+  /** 最後のボタン：誤りが無ければ、案内を終えて「結果」の先頭へ */
   const finish = () => {
     if (stopAtProblem()) return
     onFinish()
@@ -218,7 +265,7 @@ export function PlanPage({
     scrollToTop()
   }
 
-  /** 見本の世帯に戻して、「ながめる」の先頭へ移る。戻せなければここに留まって知らせる */
+  /** 見本の世帯に戻して、「結果」の先頭へ移る。戻せなければここに留まって知らせる */
   const backToSample = () => {
     if (!onBackToSample()) {
       setBackFailed(true)
@@ -236,8 +283,20 @@ export function PlanPage({
     })
   }
 
+  // 案内を終えた自分の計画。欄を直しに来ただけなので、区分を順に進むボタンは出さず、結果へ戻るボタン 1 つにする（D59）
+  const isRevisit = !isSample && guide === null
+
+  /** 前の区分へ戻るボタン（家族と、案内を終えたあとには無い） */
+  const backButton =
+    previous === null || isRevisit ? null : (
+      <button type="button" className="plan__prev" onClick={() => goTo(previous)}>
+        {BACK_LABEL}
+      </button>
+    )
+  const privacyNote = guide === null ? null : <p className="plan__privacy">{GUIDE_PRIVACY_NOTE}</p>
+
   return (
-    <div className="plan">
+    <div className={section === 'goals' ? 'plan is-docked' : 'plan'}>
       {isSample ? (
         <p className="plan__sample">
           <span className="tag">見本</span>
@@ -257,17 +316,17 @@ export function PlanPage({
         {outlookMoved}
         {saveFailed ? (
           <p className="plan__alert" role="alert">
-            {SAVE_FAILED_LEAD}。閉じると直した所は消えます
+            {SAVE_FAILED_LEAD}。閉じると変更は失われます
           </p>
         ) : null}
         {issues.size > 0 ? (
           <p className="plan__alert" role="status">
-            直すまで保存しません
+            修正するまで保存されません
           </p>
         ) : null}
         {commitError === null ? null : (
           <p className="plan__alert" role="alert">
-            計算できないので保存していません：{commitError}
+            計算できないため、保存していません：{commitError}
           </p>
         )}
       </div>
@@ -275,7 +334,7 @@ export function PlanPage({
       <section className="plan__page" aria-labelledby="plan-title" ref={contentRef}>
         <header className="plan__head">
           <h1 id="plan-title" className="plan__title" ref={titleRef} tabIndex={-1}>
-            {SECTION_TITLES[section]}
+            {title}
           </h1>
           {sectionNote === null ? null : <p className="plan__note">{sectionNote}</p>}
           {guide !== null && section !== 'goals' ? (
@@ -285,13 +344,15 @@ export function PlanPage({
 
         {/* 見本のままなら入力を止める（見本の数字と自分の数字を混ぜない）。畳みとカードは開いて中を見られる */}
         <fieldset className="plan__form" disabled={isSample}>
-          <legend className="visually-hidden">{SECTION_TITLES[section]}</legend>
+          <legend className="visually-hidden">{title}</legend>
           {section === 'family' ? (
             <FamilySection editor={editor} />
           ) : section === 'income' ? (
             <IncomeSection editor={editor} />
           ) : section === 'living' ? (
             <LivingSection editor={editor} />
+          ) : draft !== null ? (
+            <AddGoalForm key={draft.key} plan={plan} draft={draft} onChange={onGoalDraft} />
           ) : (
             <GoalCards
               editor={editor}
@@ -299,6 +360,7 @@ export function PlanPage({
               notices={notices}
               impacts={impacts}
               peak={peak}
+              onAdd={(choice) => void navigate(`/plan/goals?add=${choice.key}`)}
               onToggle={(goalId, open) =>
                 setOpenIds((current) => {
                   const nextIds = new Set(current)
@@ -312,46 +374,66 @@ export function PlanPage({
         </fieldset>
       </section>
 
-      {/* 中身の下に 1 行：左に「戻る」、右に「次へ」（画面の下には留めない。キーボードが出たときに動かないため） */}
-      <div className="plan__steps">
-        <div className="plan__step-buttons">
-          {previous === null ? null : (
-            <button type="button" className="plan__prev" onClick={() => goTo(previous)}>
-              {BACK_LABEL}
-            </button>
-          )}
-          {next !== null ? (
-            <button type="button" className="plan__next" onClick={() => advance(next)}>
-              {nextLabel(next)}
-            </button>
-          ) : ownGoals > 0 ? (
-            <button type="button" className="plan__next" onClick={finish}>
-              {FINISH_WITH_GOALS}
-            </button>
-          ) : (
-            <button type="button" className="plan__next is-later" onClick={finish}>
-              {FINISH_WITHOUT_GOALS}
-            </button>
-          )}
+      {section !== 'goals' ? (
+        // 中身の下に 1 行：左に「戻る」、右に「次へ」。案内を終えたあとは「必要な年収を見る」だけ
+        <div className="plan__steps">
+          <div className="plan__step-buttons">
+            {backButton}
+            {isRevisit ? (
+              <button type="button" className="plan__next" onClick={finish}>
+                {FINISH_WITH_GOALS}
+              </button>
+            ) : next === null ? null : (
+              <button type="button" className="plan__next" onClick={() => advance(next)}>
+                {nextLabel(next)}
+              </button>
+            )}
+          </div>
+          {privacyNote}
         </div>
-        {guide === null ? null : <p className="plan__privacy">{GUIDE_PRIVACY_NOTE}</p>}
-      </div>
-
-      {/* 自分の計画のあいだだけ、目標のページのいちばん下に控えめに置く（T23・D46 の 1）。入れた数字が消えるので 2 回押し */}
-      {isSample || section !== 'goals' ? null : (
-        <div className="plan__back">
-          {backFailed ? (
-            <p className="plan__alert" role="alert">
-              この端末の保存を消せなかったので、見本に戻していません
-            </p>
-          ) : null}
-          <ConfirmButton
-            className="plan__remove"
-            label="見本の世帯に戻す"
-            confirmLabel="入れた数字を消して戻す"
-            onConfirm={backToSample}
-          />
-        </div>
+      ) : (
+        <>
+          {draft === null ? privacyNote : null}
+          {/* 自分の計画のあいだだけ、足せる物の並びの下に控えめに置く（T23・D46 の 1）。入れた数字が消えるので 2 回押し */}
+          {isSample || draft !== null ? null : (
+            <div className="plan__back">
+              {backFailed ? (
+                <p className="plan__alert" role="alert">
+                  この端末の保存を消せなかったので、見本に戻していません
+                </p>
+              ) : null}
+              <ConfirmButton
+                className="plan__remove"
+                label="見本の世帯に戻す"
+                confirmLabel="入力を消して見本に戻す"
+                onConfirm={backToSample}
+              />
+            </div>
+          )}
+          {/* 目標だけは、中身が長くても次の操作が見えるよう、下のタブのすぐ上に留める（D55） */}
+          <div className="plan__step-buttons plan__dock">
+            {draft !== null ? (
+              <button type="button" className="plan__prev" onClick={closeAdding}>
+                {BACK_LABEL}
+              </button>
+            ) : (
+              backButton
+            )}
+            {draft !== null && adding != null ? (
+              <button type="button" className="plan__next" onClick={() => addDraft(draft)}>
+                {adding.action}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={ownGoals > 0 ? 'plan__next' : 'plan__next is-later'}
+                onClick={finish}
+              >
+                {ownGoals > 0 ? FINISH_WITH_GOALS : FINISH_WITHOUT_GOALS}
+              </button>
+            )}
+          </div>
+        </>
       )}
     </div>
   )

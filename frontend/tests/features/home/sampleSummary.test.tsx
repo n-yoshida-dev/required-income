@@ -44,7 +44,7 @@ describe('見本の世帯の概要の枠（文を丸ごと）', () => {
     return found
   }
 
-  /** 段の要る年収（届かない段は見本の世帯には無い前提） */
+  /** 段の必要な年収（届かない段は見本の世帯には無い前提） */
   function grossOf(step: Step): number {
     if (step.requiredGross === null) throw new Error(`${step.fromYear}年の段が解けない`)
     return step.requiredGross
@@ -96,21 +96,21 @@ describe('見本の世帯の概要の枠（文を丸ごと）', () => {
     )
 
     expect(points).toEqual([
-      `今の年収 ${manNumber(current)}万円より ${manNumber(gap)}万円多い金額です。` +
+      `今の年収 ${manNumber(current)}万円では ${manNumber(gap)}万円足りません。` +
         `${nextYear - 1}年までは今の年収で足ります`,
       `${nextYear}年に変わること` +
         `車のローンの返済が始まる月${monthlyOf(next, '車のローンの返済')}万円` +
         `次の車の積立が始まる月${monthlyOf(next, '次の車の積立')}万円` +
         `学校（1人目）の費用が終わる月${monthlyOf(next, '学校（1人目）')}万円`,
-      `いちばん高いのは ${peakYear}年からの ${manNumber(grossOf(peak))}万円。` +
-        `${lastYear}年からは、車のローンの返済が終わるので ${manNumber(grossOf(last))}万円に下がります`,
+      `ピークは ${peakYear}年からの ${manNumber(grossOf(peak))}万円。` +
+        `${lastYear}年からは、車のローンの返済が終わって ${manNumber(grossOf(last))}万円に下がります`,
     ])
 
     // 枠の字を丸ごと（読み上げ用の「。」を含む）。起点が 2026 年 11 月なので、次の段の 1 月まで 2 年 2 か月
     expect(summary.textContent).toBe(
-      `やりたいことを全部やるには、${nextYear}年から年収${manNumber(grossOf(next))}万円が要ります` +
+      `やりたいことを全部かなえるには、${nextYear}年から年収${manNumber(grossOf(next))}万円が必要です` +
         '。あと2年2か月' +
-        '年収：家族の年収の合計。税金と社会保険を引かれる前の金額' +
+        '年収は家族の合計で、税金や社会保険料が引かれる前の金額です' +
         points.join(''),
     )
   })

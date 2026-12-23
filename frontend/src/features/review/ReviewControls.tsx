@@ -1,5 +1,5 @@
 /**
- * 「見直す」で動かす物の並び（SPEC §4.3）：目標（オン・オフと、時期・金額）→ 収入（副業・もう 1 人の年収）→ 前提（積立の利回り）。
+ * 「試算」で動かす物の並び（SPEC §4.3）：目標（オン・オフと、時期・金額）→ 収入（副業・もう 1 人の年収）→ 前提（積立の利回り）。
  *
  * スマホで片手で動かせるよう、どの欄も押して 1 つずつ動かす（打つ欄は置かない。細かい直しは「計画」）。
  * 欄の名前は出さず値だけを出し（「2032年」「4,860万円」）、今の計画から動かした値だけを墨の太字にする。
@@ -173,12 +173,12 @@ export function ReviewControls({ base, draft, onChange }: Props) {
 
       <section className="review__section" aria-labelledby="review-assumptions">
         {/* 「計画」の暮らしの区分と同じ言葉にする（T31） */}
-        <h2 id="review-assumptions">計算に使う割合</h2>
+        <h2 id="review-assumptions">計算の前提</h2>
         <div className="review__row">
-          <span className="review__label">NISA で増える割合</span>
+          <span className="review__label">NISA の利回り</span>
           <Knob
             className="knob knob--amount"
-            label="NISA で増える割合"
+            label="NISA の利回り"
             words={['下げる', '上げる']}
             glyphs={['−', '+']}
             view={returnRateView(draft.assumptions.investmentReturnRate)}

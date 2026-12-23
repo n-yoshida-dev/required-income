@@ -15,14 +15,15 @@
   --surface-hover: rgb(255 255 255 / 0.55); /* 押せる段にマウスが乗ったとき */
   --ink: #16223a; /* 字・階段の線・合計 */
   --ink-soft: #4f5c73; /* 添える字（期限・単位・断り書き）。地・白・階段の面のどの上でも 4.5:1 以上 */
-  --mass: #cfd9de; /* 階段の面（要る世帯年収） */
+  --mass: #cfd9de; /* 階段の面（必要な世帯年収） */
+  --mass-tentative: #dee6e9; /* 階段の面（仮の答え。D56） */
   --rule: #c2ccd1; /* 区切りの細い線 */
   --track: #7b8aa0; /* 貯まり具合の棒の残り（0% でも全長が見える濃さ。地と 3:1、墨の棒と 4.5:1） */
   --short: #d2360f; /* 見込みで届かない所（面） */
   --short-ink: #b02a08; /* 見込みで届かない所（字） */
   --alert-ink: var(--ink); /* 知らせ・入力の誤り。朱は使わず、太字で目立たせる */
   --ink-disabled: #a3aebb; /* 押せない・打てない物の線と字（見本のままの「計画」） */
-  /* 「見直す」の階段に重ねる今の計画の線（案の墨の線より薄い。貯まり具合の棒の残りと同じ色で、地と 3:1） */
+  /* 「試算」の階段に重ねる今の計画の線（案の墨の線より薄い。貯まり具合の棒の残りと同じ色で、地と 3:1） */
   --compare-line: var(--track);
   /* 入力：既定値のままの欄は添える字の色、直した欄は本文の字（T6） */
   --field-default-ink: var(--ink-soft);
@@ -43,12 +44,13 @@
   --size-hero-unit: 1.375rem;
   --size-lead: 1.0625rem;
   --size-body: 1rem;
-  --size-title: 1.375rem; /* 「計画」の区分の題（T21。「見直す」は使わない） */
+  --size-title: 1.375rem; /* 「計画」の区分の題（T21。「試算」は使わない） */
   --size-num: 1.0625rem; /* 本文の中の数字 */
   --size-num-mid: 1.1875rem; /* 目標の金額・換算の金額 */
-  --size-num-large: 1.625rem; /* 内訳の要る年収・今の年収で足りているときの金額 */
+  --size-review-answer: 2.25rem; /* 「試算」の必要な年収 */
+  --size-num-large: 1.625rem; /* 内訳の必要な年収・今の年収で足りているときの金額 */
   --size-mid: 0.875rem; /* 内訳の行・埋め方の名前・ボタン・「計画」の添える字（判断に使う数字なので 14px） */
-  --size-small: 0.8125rem; /* 「ながめる」の添える字・「計画」の保存の注 */
+  --size-small: 0.8125rem; /* 「結果」の添える字・「計画」の保存の注 */
   --size-tiny: 0.75rem; /* 断り書き・範囲・タブ。これより小さくしない */
 
   /* 間隔と幅 */
@@ -75,15 +77,16 @@
   --input-year: 4.5rem;
   --input-month: 3.5rem;
   --input-text: 12rem;
+  --input-municipality: 15.5rem;
   --field-pad: 0.25rem 0.5rem;
-  /* 「見直す」の押して動かす欄の値の幅。本文の字の数字（幅の広い方）の太字で「4,860万円」「2029年1月」が入る（幅 360px で測った） */
+  /* 「試算」の押して動かす欄の値の幅。本文の字の数字（幅の広い方）の太字で「4,860万円」「2029年1月」が入る（幅 360px で測った） */
   --knob-value: 5.25rem;
-  /* 「見直す」の上に留める所：数字 2 つの高さ（名前・金額・年・差か「前は …」2 行）と、小さな階段の面の高さ */
-  --review-summary-height: 6.5rem;
+  /* 「試算」の上に留める所：答えの高さ（いつ・年収がいくら・差か「前は …」）と、小さな階段の面の高さ */
+  --review-summary-height: 5.75rem;
   --review-plot-height: 5.5rem;
 
   /* 階段 */
-  --stair-line: 2.5px; /* 階段の線（図と「見直す」の小さな階段で同じ太さ） */
+  --stair-line: 2.5px; /* 階段の線（図と「試算」の小さな階段で同じ太さ） */
   --plot-height: 11.5rem; /* 階段の図：面の高さ */
   --value-zone: 2rem; /* 階段の図：上の数字の帯 */
   --year-zone: 1.75rem; /* 階段の図：下の年の帯 */
@@ -215,7 +218,7 @@ button {
   stroke-width: 2.25;
 }
 
-/* ---- 見本の印と、自分の数字にする入口（ながめる・計画） ---- */
+/* ---- 見本の印と、自分の数字で試す入口（ながめる・計画） ---- */
 
 .home__sample,
 .plan__sample {
@@ -309,15 +312,15 @@ button {
 }
 
 /*
- * 概要の枠（D42）：「ながめる」の先頭で、ここだけが文で読む所。図は図だけで見せる。
+ * 概要の枠（D42）：「結果」の先頭で、ここだけが文で読む所。図は図だけで見せる。
  * 枠は地と分ける最小の形（区切りの細い線 1 本の角丸。面の色・影・左の色帯は使わない）。
  *
  *  ┌──────────────────────────────┐
- *  │ やりたいことを全部やるには、 │  ← 入りきる幅では 1 行（T22）
+ *  │ やりたいことを全部かなえるには、 │  ← 入りきる幅では 1 行（T22）
  *  │ 2029年から年収               │
- *  │ 948万円 が要ります           │
+ *  │ 948万円 が必要です           │
  *  │                 あと2年2か月 │
- *  │ 年収：家族の年収の合計。…    │
+ *  │ 年収は家族の合計で、…    │
  *  │ ・今の年収 900万円より …     │
  *  │ ・2029年に変わること         │
  *  │   ◦ 車のローンの返済が始まる  月4.3万円 │
@@ -361,7 +364,7 @@ button {
   text-decoration: none;
 }
 
-/* 足りているときの 2 行（「やりたいことを全部やっても、」「今の年収 900万円で足ります」）。行の中は文節で折り返す */
+/* 足りているときの 2 行（「やりたいことを全部かなえても、」「今の年収 900万円で足ります」）。行の中は文節で折り返す */
 .summary__line {
   display: block;
   font-size: var(--size-lead);
@@ -384,7 +387,7 @@ button {
   text-wrap: balance;
 }
 
-/* 金額と「が要ります」を左、「あと◯年◯か月」を右に（文の邪魔をしない）。右が入らない幅では次の行の右に落ちる */
+/* 金額と「が必要です」を左、「あと◯年◯か月」を右に（文の邪魔をしない）。右が入らない幅では次の行の右に落ちる */
 .summary__main {
   display: flex;
   flex-wrap: wrap;
@@ -393,7 +396,7 @@ button {
   gap: 0 0.75rem;
 }
 
-/* 金額に続けて「が要ります」（「948万円 が要ります」で 1 つの文の終わりに読む）。字の下の線（baseline）でそろう */
+/* 金額に続けて「が必要です」（「948万円 が必要です」で 1 つの文の終わりに読む）。字の下の線（baseline）でそろう */
 .summary__verb {
   display: inline-block;
   margin-left: 0.25rem;
@@ -417,7 +420,7 @@ button {
 
 /*
  * 4 桁の金額と「届かない」（1 段小さい字）は引き上げない。字が小さく行の下の空きが少ないので、引き上げると
- * 「あと◯年◯か月」が「が要ります」の真下に付き、「届かない」では字の下の線が重なって 1 つの行に読めた（T22 で撮って確かめた）
+ * 「あと◯年◯か月」が「が必要です」の真下に付き、「届かない」では字の下の線が重なって 1 つの行に読めた（T22 で撮って確かめた）
  */
 .summary.is-long .summary__left {
   margin-top: 0;
@@ -542,6 +545,64 @@ button {
   font-size: var(--size-num-large);
 }
 
+/*
+ * 仮の答え（T47・D56）：年収・生活費・家賃のどれかが仮の数字のまま。答えの字を添える字の色にし、「仮」の印を頭に付ける。
+ * `opacity` で薄くしない（字が 4.5:1 を割るため）。図は線と字を添える字の色、面を薄い色に替える
+ */
+.is-tentative :is(.summary__headline, .summary__sentence, .summary__points) {
+  color: var(--ink-soft);
+}
+
+.summary__tentative-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  color: var(--ink);
+}
+
+.is-tentative :is(.review__lead, .review__amount) {
+  color: var(--ink-soft);
+}
+
+.is-tentative .stairs {
+  --ink: var(--ink-soft);
+  --mass: var(--mass-tentative);
+  color: var(--ink-soft);
+}
+
+.summary__defaults {
+  margin-top: 0.375rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+/* 仮の数字の 1 行：名前を左、今の仮の数字を右。行の全体が押せる（右端の印は目標の行と同じ） */
+.summary__default {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 0.75rem;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3rem;
+  text-decoration: none;
+}
+
+.summary__default-name {
+  font-weight: 600;
+}
+
+.summary__default-amount {
+  color: var(--ink-soft);
+}
+
+.summary__default-go {
+  justify-self: end;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: solid var(--ink-soft);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
 /* ---- 階段の図 ---- */
 
 /* 図の題：概要の見出しの文と同じ字の調子で、終わりの年までの全体だと言う（W18・W19） */
@@ -591,7 +652,7 @@ button {
   stroke-linejoin: miter;
 }
 
-/* 比べる相手（「見直す」の今の計画）の要る年収の線：案の線と同じ太さで薄い色。案と同じ所は案の線に隠れる */
+/* 比べる相手（「試算」の今の計画）の必要な年収の線：案の線と同じ太さで薄い色。案と同じ所は案の線に隠れる */
 .stairs__compare {
   fill: none;
   stroke: var(--compare-line);
@@ -600,7 +661,7 @@ button {
   vector-effect: non-scaling-stroke;
 }
 
-/* 見込みは細い破線（要る年収の太い線と分ける） */
+/* 見込みは細い破線（必要な年収の太い線と分ける） */
 .stairs__expected-line {
   stroke-width: 1.5px;
   stroke-dasharray: 5 4;
@@ -1036,6 +1097,10 @@ button {
   padding: 0;
 }
 
+.field__control {
+  position: relative;
+}
+
 .field__control,
 .choice__options {
   display: flex;
@@ -1085,9 +1150,50 @@ button {
 }
 
 .field__input--text,
-.field__input--code {
+.field__input--municipality {
   width: var(--input-text);
   max-width: 100%;
+}
+
+/* 市区町村：「神奈川県 横浜市保土ケ谷区」のような長い名前が切れない幅にする */
+.field__input--municipality {
+  width: var(--input-municipality);
+}
+
+/* 市区町村の候補：欄のすぐ下に重ねて出す（下の「次へ」を動かさない）。5 件ほど見せて、残りは中で送る */
+.field__suggestions {
+  position: absolute;
+  z-index: 6;
+  top: 100%;
+  right: 0;
+  width: var(--input-municipality);
+  max-width: 100%;
+  max-height: calc(var(--tap-min) * 5.5);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-small);
+}
+
+.field__suggestion {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: var(--field-pad);
+  cursor: pointer;
+}
+
+.field__suggestion[aria-selected='true'] {
+  background: var(--paper);
+}
+
+@media (hover: hover) {
+  .field__suggestion:hover {
+    background: var(--paper);
+  }
 }
 
 /* 既定値のままの欄は添える字の色（直した欄と見分ける） */
@@ -1292,7 +1398,7 @@ button {
   margin-top: var(--gap-row);
 }
 
-/* 畳み（「詳しく入れる」「計算に使う割合（変えなくても大丈夫）」）。開閉の印は目標カードと同じ。線・枠は足さない */
+/* 畳み（「詳しく入力」「計算の前提（変えなくても大丈夫）」）。開閉の印は目標カードと同じ。線・枠は足さない */
 .fold__summary {
   display: flex;
   align-items: center;
@@ -1331,6 +1437,59 @@ button {
   gap: var(--gap-row);
 }
 
+/*
+ * 目標の区分（T46・D55）：最後のボタンを、下のタブのすぐ上に留める。中身が短くても同じ所に来るよう、ページの高さを画面に合わせる
+ * （app__main の余白のうち、下の 2rem は留めたボタンの分として使う）
+ */
+.plan.is-docked {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(
+    100dvh - var(--gutter) - var(--tabs-height) - env(safe-area-inset-bottom, 0px) - 2rem
+  );
+}
+
+.plan__dock {
+  position: sticky;
+  bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  margin: auto calc(-1 * var(--gutter)) -2rem;
+  padding: var(--gap-row) var(--gutter);
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+}
+
+/* 留めたボタンの裏に、フォーカスした欄・送った先のカードが隠れないように */
+.is-docked :is(input, select, button, summary, li) {
+  scroll-margin-bottom: calc(var(--tabs-height) + 5rem);
+}
+
+/* 足せる物の行：行の全体が押せる。右端の「›」が次の画面へ移る印 */
+.plan__choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--size-lead);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan__choice-go {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.plan__choice:disabled {
+  color: var(--ink-disabled);
+  cursor: default;
+}
+
 .plan__prev,
 .plan__next {
   min-height: var(--tap-min);
@@ -1353,7 +1512,7 @@ button {
   font-weight: 700;
 }
 
-/* 自分で足した目標が無いときの最後のボタン（「目標はあとで足す」）：塗りにせず線で */
+/* 自分で足した目標が無いときの最後のボタン（「目標はあとで追加」）：塗りにせず線で */
 .plan__next.is-later {
   background: none;
   color: var(--ink);
@@ -1419,12 +1578,6 @@ button {
 
 .plan__past {
   font-size: var(--size-mid);
-}
-
-.plan__adds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-row);
 }
 
 /* 足す・外す・消す・知らせを閉じる：墨の線のボタン（入口の塗りのボタンより 1 段弱く） */
@@ -1615,7 +1768,7 @@ button {
   color: var(--ink-soft);
 }
 
-/* 家のカードの数字（頭金＋諸費用・借りる額・年収の何倍か。T7）。目安を超えた行だけ足りない色にする */
+/* 家のカードの数字（頭金＋諸費用・借入額・年収の何倍か。T7）。目安を超えた行だけ足りない色にする */
 .card__facts {
   display: grid;
   gap: var(--gap-row);
@@ -1653,7 +1806,7 @@ button {
   margin-top: var(--gap-row);
 }
 
-/* 貯まっている額の「今の額 →」（使う月の額へ増える元。添える字） */
+/* すでに貯めた額の「今の額 →」（使う月の額へ増える元。添える字） */
 .card__from {
   color: var(--ink-soft);
   font-weight: 400;
@@ -1670,7 +1823,7 @@ button {
 }
 
 /*
- * 子の費用のカードの塾の行（T9）。名前「塾」の下に行を並べ、最後に足すボタン。
+ * 子どもの費用のカードの塾の行（T9）。名前「塾」の下に行を並べ、最後に足すボタン。
  * 1 行は「[高1] から [高3] まで」の 1 列と「月額・外す」の 1 列。行の中は詰め、行と行の間は広く空けて、まとまりを間隔で見せる
  */
 .card__rows {
@@ -1697,7 +1850,7 @@ button {
 
 /*
  * ---- 見直す（SPEC §4.3） ----
- * 上に留める所（数字 2 つ → 小さな階段（今の計画の薄い線と案）→「元に戻す」「この案にする」）→ 段の内訳・知らせ → 動かす物。
+ * 上に留める所（数字 2 つ → 小さな階段（今の計画の薄い線と案）→「元に戻す」「この内容を計画に反映」）→ 段の内訳・知らせ → 動かす物。
  * 留める所は行ごとの高さを先に取り、状態（差がある・前は…・計算できない）で伸び縮みしない。
  * 動かす物は押して 1 つずつ動かす（[−] 値 [+]）。今の計画から動かした値だけ墨の太字
  */
@@ -1736,77 +1889,50 @@ button {
   border-bottom: 1px solid var(--rule);
 }
 
-/* 数字 2 つ：名前 → 金額 → 年 → 差か「前は …」（2 行まで）。行ごとの高さを先に取る */
+/* 答え 1 つ：いつ → 年収がいくら → 差か「前は …」。変わり方の行の高さも先に取る（動かしても下が動かない） */
 .review__summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gutter);
   height: var(--review-summary-height);
-  margin: 0;
 }
 
-.review__figure {
+.review__answer {
   display: grid;
-  grid-template-rows: 1.125rem 2rem 1.125rem auto;
-  min-width: 0;
 }
 
-.review__figure dt {
-  font-size: var(--size-tiny);
-  line-height: 1.125rem;
-  color: var(--ink-soft);
-}
-
-.review__figure dd {
-  display: contents;
+.review__lead {
+  line-height: 1.5rem;
+  white-space: nowrap;
 }
 
 .review__amount {
-  overflow: hidden;
-  font-size: var(--size-small);
-  line-height: 2rem;
+  font-size: var(--size-body);
+  line-height: 2.75rem;
   white-space: nowrap;
 }
 
 .review__value {
+  font-size: var(--size-lead);
   font-weight: 700;
 }
 
 .review__value .num {
   margin-right: 0.0625rem;
-  font-size: var(--size-num-large);
-}
-
-.review__plain {
-  font-weight: 700;
-  font-size: var(--size-mid);
-}
-
-.review__when {
-  font-size: var(--size-small);
-  line-height: 1.125rem;
-  white-space: nowrap;
-  overflow: hidden;
+  font-size: var(--size-review-answer);
 }
 
 /* 差（今の計画と同じ年から始まる段どうしで、どちらも解けているとき） */
 .review__delta {
-  font-size: var(--size-small);
+  font-weight: 700;
+  line-height: 1.5rem;
   white-space: nowrap;
 }
 
-.review__delta .num {
-  margin-right: 0.0625rem;
-  font-size: var(--size-num);
-}
-
-/* 差を出せないときの今の計画の値。かけら（「前は」「2029年から」「948万円」）の中では折り返さない（2 行まで） */
+/* 差を出せないときの今の計画の値。かけら（「前は」「2029年から」「948万円」）を 1 行に並べる */
 .review__was {
-  max-height: 2.25rem;
   overflow: hidden;
   color: var(--ink-soft);
-  font-size: var(--size-tiny);
-  line-height: 1.125rem;
+  font-size: var(--size-small);
+  line-height: 1.5rem;
+  white-space: nowrap;
 }
 
 .review__piece {
@@ -1845,7 +1971,7 @@ button {
   margin-right: auto;
 }
 
-/* この案にする・自分の数字にする：入口と同じ墨で塗った角 8px のボタン */
+/* この内容を計画に反映・自分の数字で試す：入口と同じ墨で塗った角 8px のボタン */
 .review__adopt,
 .review__reset {
   min-height: var(--tap-min);
@@ -1869,7 +1995,7 @@ button {
   background: none;
 }
 
-/* 押せない：線だけにする。塗りのボタンの字は読める濃さ（ink-soft。今の計画にした直後の「今の計画にしました」を読む） */
+/* 押せない：線だけにする。塗りのボタンの字は読める濃さ（ink-soft。今の計画にした直後の「計画に反映しました」を読む） */
 .review__adopt:disabled,
 .review__reset:disabled {
   border-color: var(--ink-disabled);

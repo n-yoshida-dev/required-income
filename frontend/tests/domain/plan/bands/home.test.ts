@@ -57,7 +57,7 @@ describe('完了条件（T7）', () => {
     expect(living(2035)).toBe(220000 * 12)
   })
 
-  it('頭金を変えると返済が変わる（借りる額 ＝ 価格 − 頭金）', () => {
+  it('頭金を変えると返済が変わる（借入額 ＝ 価格 − 頭金）', () => {
     const [small] = byLabel(bandsOf(home({ downPayment: 3000000 })), '返済')
     const [large] = byLabel(bandsOf(home({ downPayment: 6000000 })), '返済')
     expect(small?.monthly).toBe(
@@ -122,13 +122,13 @@ describe('homeBands：帯の形', () => {
     }
   })
 
-  it('積立は（頭金 ＋ 諸費用 − 貯まっている額）を残りの月で割って切り上げる', () => {
+  it('積立は（頭金 ＋ 諸費用 − すでに貯めた額）を残りの月で割って切り上げる', () => {
     const upfront = homeUpfrontCost(home(), CLOSING)
     const [saving] = byLabel(bandsOf(home({ saved: 1000000 })), '頭金と諸費用の積立')
     expect(saving?.monthly).toBe(Math.ceil((upfront - 1000000) / 48))
   })
 
-  it('貯まっている額が頭金 ＋ 諸費用を超えていれば、積立は 0 円の帯（足りていることが読める）', () => {
+  it('すでに貯めた額が頭金 ＋ 諸費用を超えていれば、積立は 0 円の帯（足りていることが読める）', () => {
     const upfront = homeUpfrontCost(home(), CLOSING)
     expect(byLabel(bandsOf(home({ saved: upfront })), '頭金と諸費用の積立')[0]?.monthly).toBe(0)
     expect(
@@ -165,7 +165,7 @@ describe('homeBands：ローンの年数の端', () => {
 })
 
 describe('homeBands：買う年が起点の年（今年）。T37', () => {
-  /** 起点を変えた計画で家の帯を出す */
+  /** 起点を変えた計画で家の内訳を出す */
   const bandsAt = (goal: HomeGoal, base: YearMonth) =>
     homeBands(goal, bandContext(planWith(goal, { baseYearMonth: base }), defaults, tables))
 

@@ -28,7 +28,7 @@ import {
 export type PlanSession = {
   plan: LifePlan
   /**
-   * `sample`：見本の世帯のまま／`saved`：利用者の計画（保存から開いた、または「自分の数字にする」で始めた）。
+   * `sample`：見本の世帯のまま／`saved`：利用者の計画（保存から開いた、または「自分の数字で試す」で始めた）。
    * 端末に書けなかったときも `saved` のままにし、書けなかったことは画面が別に知らせる
    */
   origin: 'sample' | 'saved'
@@ -38,7 +38,7 @@ export type PlanSession = {
   storageProblem: StorageProblem | null
   /**
    * 案内の進み具合（T21）。null は案内のあいだでない（見本・案内を終えた・案内が入る前の保存）。
-   * 「自分の数字にする」で始まり、最後のボタンで外れる
+   * 「自分の数字で試す」で始まり、最後のボタンで外れる
    */
   guide: Guide | null
   /**
@@ -58,7 +58,7 @@ export type StorageProblem = { kind: 'unreadable' | 'unsupported'; reason: strin
 export type EvaluationResult = { ok: true; evaluation: Evaluation } | { ok: false; message: string }
 
 /**
- * 「見直す」の案を今の計画にした結果（SPEC §4.3「この案にする」）。
+ * 「試算」の案を今の計画にした結果（SPEC §4.3「この内容を計画に反映」）。
  * 今の計画にできたら、端末に保存できたか（`saved`）。できなかったら理由（欄をまたぐ問題・計算できない）
  */
 export type AdoptResult = { ok: true; saved: boolean } | { ok: false; message: string }
@@ -192,7 +192,7 @@ const MORTGAGE_RATE_KEY = 'assumptions.mortgageRate'
 /**
  * 直していない（印の無い）住宅ローン金利を、今の既定値に合わせる。
  * 既定値はフラット35 の金利で毎月変わる（`data/housing/flat35-rate.json`）。保存は値そのものを持つので、
- * 合わせないと前の月の既定値が「既定値のまま」の見た目で残り、欄の下の「既定：…」と食い違う。
+ * 合わせないと前の月の既定値が「既定値のまま」の見た目で残り、欄の下の「初期値：…」と食い違う。
  * 印があれば本人が入れた値なので、保存の値のまま。毎月変わる既定はこの欄だけなので、ほかの欄には広げない
  */
 export function withCurrentMortgageDefault(plan: LifePlan, touched: readonly string[]): LifePlan {
@@ -207,8 +207,8 @@ export function withCurrentMortgageDefault(plan: LifePlan, touched: readonly str
 }
 
 /**
- * 子の費用のカードを子と揃える（子ごとに 1 枚。SPEC §2.1）。
- * T9 より前の保存には子の費用のカードが無いので、開いたときに子の数だけ雛形のカードを足す（保存は次に直したときに書く）
+ * 子どもの費用のカードを子と揃える（子ごとに 1 枚。SPEC §2.1）。
+ * T9 より前の保存には子どもの費用のカードが無いので、開いたときに子の数だけ雛形のカードを足す（保存は次に直したときに書く）
  */
 export function withChildCostGoals(plan: LifePlan): LifePlan {
   const goals = syncChildCostGoals(plan, appDefaults)
@@ -256,16 +256,16 @@ function sampleSession(today: YearMonth, storageProblem: StorageProblem | null):
 }
 
 /**
- * 見本の世帯から、自分の計画を始める（SPEC §4.1「自分の数字にする」）。
+ * 見本の世帯から、自分の計画を始める（SPEC §4.1「自分の数字で試す」）。
  *
  * 目標カードは空にして始める（見本のカードを持ち込まない。見本の数字と自分の数字が混ざらないように。
  * 見本に家・車などのカードが増えても外し漏れないよう、見本のカードを選り分けずに全部外す）。
- * ただし子の費用のカードは子ごとに付く物なので、家族に子がいれば、その子の雛形のカード（すべて公立・塾なし）を付ける。
+ * ただし子どもの費用のカードは子ごとに付く物なので、家族に子がいれば、その子の雛形のカード（すべて公立・塾なし）を付ける。
  * 家族・暮らし・前提は見本の値を残し、直した欄の印は空（すべて既定値のまま）にする。
  * 案内（T21）を始める（どの区分も済んでいない。画面は「計画」の家族へ移る）
  */
 export function startOwnPlan(session: PlanSession): PlanSession {
-  // 子の費用のカードは子ごとに付く（SPEC §2.1）ので、見本のカードを外したあと、子の数だけ雛形のカードを付け直す
+  // 子どもの費用のカードは子ごとに付く（SPEC §2.1）ので、見本のカードを外したあと、子の数だけ雛形のカードを付け直す
   const children = session.plan.children
   return {
     plan: { ...session.plan, goals: syncChildCostGoals({ children, goals: [] }, appDefaults) },

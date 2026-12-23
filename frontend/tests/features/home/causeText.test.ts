@@ -134,19 +134,19 @@ describe('causeHeading（次の段の理由の見出し）', () => {
 })
 
 describe('fallReason（段が下がる理由）', () => {
-  it('「車のローンの返済が」「終わるので」（本人が OK した下がる段の言い方の理由の所）', () => {
+  it('「車のローンの返済が」「終わって」（本人が OK した下がる段の言い方の理由の所）', () => {
     expect(
       fallReason(fall({ fromYear: 2035, cause: cause('車のローンの返済', 'end', -43000) })),
-    ).toEqual(['車のローンの返済が', '終わるので'])
+    ).toEqual(['車のローンの返済が', '終わって'])
   })
 
   it('ほかにも下げる理由があれば主語に「など」を添える', () => {
-    expect(fallReason(fall({ others: 2 }))?.join('')).toBe('学校（2人目）の費用などが終わるので')
+    expect(fallReason(fall({ others: 2 }))?.join('')).toBe('学校（2人目）の費用などが終わって')
   })
 
   it('収入の帯が始まって下がるときは「受け取りが始まる」', () => {
     expect(fallReason(fall({ cause: cause('児童手当（3人目）', 'start', -10000) }))?.join('')).toBe(
-      '児童手当（3人目）の受け取りが始まるので',
+      '児童手当（3人目）の受け取りが始まって',
     )
   })
 

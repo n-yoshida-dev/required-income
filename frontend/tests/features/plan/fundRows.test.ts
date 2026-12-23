@@ -18,7 +18,7 @@ describe('fundRows', () => {
     expect(rows.map((row) => row.yen)).toEqual([565000, 812000, 2803000])
   })
 
-  it('貯まっている額は、増えるなら今の額も持ち、増えない（預金・利回り 0）なら 1 つだけ', () => {
+  it('すでに貯めた額は、増えるなら今の額も持ち、増えない（預金・利回り 0）なら 1 つだけ', () => {
     const grown = fundRows(
       { allowance: 0, household: 1000000, saved: 2100000, total: 3100000 },
       false,
@@ -33,7 +33,7 @@ describe('fundRows', () => {
     expect(flat.rows.find((row) => row.key === 'saved')?.fromYen).toBeNull()
   })
 
-  it('児童手当の行は回すときだけ、貯まっている額の行は 0 より大きいときだけ', () => {
+  it('児童手当の行は回すときだけ、すでに貯めた額の行は 0 より大きいときだけ', () => {
     const { rows } = fundRows(
       { allowance: 0, household: 1234567, saved: 0, total: 1234567 },
       false,

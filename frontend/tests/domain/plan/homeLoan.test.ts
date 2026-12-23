@@ -14,7 +14,7 @@ import { adult, defaults, makePlan, tables } from './planFixtures'
 const LIMIT = 7
 const INCOME = 4800000
 
-/** 家のカード（金額はダミー）。借りる額 ＝ 価格 − 頭金 */
+/** 家のカード（金額はダミー）。借入額 ＝ 価格 − 頭金 */
 const home = (principal: number, overrides: Partial<HomeGoal> = {}): HomeGoal => ({
   id: 'goal-home',
   enabled: true,
@@ -28,7 +28,7 @@ const home = (principal: number, overrides: Partial<HomeGoal> = {}): HomeGoal =>
   ...overrides,
 })
 
-describe('homeLoanCheck（借りる額 ÷ 買う年の見込みの世帯年収。SPEC §3.7）', () => {
+describe('homeLoanCheck（借入額 ÷ 買う年の見込みの世帯年収。SPEC §3.7）', () => {
   it('ちょうど目安の倍率は超えていない。画面に出す倍率（小数 1 桁）が目安より大きければ超える（T44）', () => {
     const plan = makePlan()
     const exact = homeLoanCheck(plan, home(INCOME * LIMIT), LIMIT)
@@ -54,7 +54,7 @@ describe('homeLoanCheck（借りる額 ÷ 買う年の見込みの世帯年収�
     )
   })
 
-  it('12 月に今年の家を入れると、買う月は翌年の 1 月なので、翌年の見込みの年収で見る（T37）', () => {
+  it('12 月に今年の家を入れると、買う月は翌年の 1 月なので、翌年の見込み年収で見る（T37）', () => {
     const plan = makePlan({
       baseYearMonth: yearMonth(2033, 12),
       adults: [adult({ outlookSteps: [{ year: 2034, annualIncome: 6000000 }] })],
@@ -76,7 +76,7 @@ describe('homeLoanCheck（借りる額 ÷ 買う年の見込みの世帯年収�
     expect(check?.principal).toBe(30000000)
   })
 
-  it('買う年の見込みの年収が 0 なら割れないので null、超えたとみなす', () => {
+  it('買う年の見込み年収が 0 なら割れないので null、超えたとみなす', () => {
     const plan = makePlan({ adults: [adult({ workStyle: 'notWorking', annualIncome: 0 })] })
     expect(homeLoanCheck(plan, home(10000000), LIMIT)).toMatchObject({ ratio: null, over: true })
   })
@@ -138,7 +138,7 @@ describe('知らせ（homeSavingSoon：買う月まで 12 か月を切り、頭�
     expect(at([2033, 1])).toEqual([])
   })
 
-  it('貯まっている額で頭金と諸費用が足りていれば出さない（1 円足りなければ出す）', () => {
+  it('すでに貯めた額で頭金と諸費用が足りていれば出さない（1 円足りなければ出す）', () => {
     expect(at([2033, 6], upfront)).toEqual([])
     expect(at([2033, 6], upfront - 1)).toHaveLength(1)
   })

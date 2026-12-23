@@ -1,6 +1,6 @@
 /**
  * 大学資金・老後資金の積立の式（`bands/fund.ts`）のテスト。
- * 月の利率・到達額・家計から足す月額（切り上げ）を、閉じた式で書いた手計算と突き合わせる。金額は架空。
+ * 月の利率・到達額・家計からの積立月額（切り上げ）を、閉じた式で書いた手計算と突き合わせる。金額は架空。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -41,7 +41,7 @@ describe('monthlyRateOf', () => {
 })
 
 describe('fundReached（到達額の内訳）', () => {
-  it('貯まっている額は (1 + i)^n、家計の月額は年金終価係数で育つ。合計は内訳の和', () => {
+  it('すでに貯めた額は (1 + i)^n、家計の月額は年金終価係数で育つ。合計は内訳の和', () => {
     const t = terms({ saved: 830000 })
     const reached = fundReached(t, 21700)
     expect(reached.saved).toBe(Math.round(830000 * Math.pow(1 + t.monthlyRate, t.months)))
@@ -65,7 +65,7 @@ describe('fundReached（到達額の内訳）', () => {
   })
 })
 
-describe('solveHouseholdMonthly（家計から足す月額）', () => {
+describe('solveHouseholdMonthly（家計からの積立月額）', () => {
   it('解いた月額で積めば目標額に届き、1 円少なければ届かない（切り上げ）', () => {
     const t = terms({ saved: 410000, allowanceMonthly: Array.from({ length: 60 }, () => 10000) })
     const target = 6230000
@@ -84,14 +84,14 @@ describe('solveHouseholdMonthly（家計から足す月額）', () => {
     expect(rawReached(monthly - 1)).toBeLessThan(target)
   })
 
-  it('貯まっている額だけで目標額を超えていれば 0。ちょうど届くときも 0', () => {
+  it('すでに貯めた額だけで目標額を超えていれば 0。ちょうど届くときも 0', () => {
     expect(solveHouseholdMonthly(terms({ saved: 5000000 }), 4000000)).toBe(0)
-    // 利率 0 なら貯まっている額はそのまま → ちょうど目標額
+    // 利率 0 ならすでに貯めた額はそのまま → ちょうど目標額
     expect(solveHouseholdMonthly(terms({ monthlyRate: 0, saved: 4000000 }), 4000000)).toBe(0)
     expect(solveHouseholdMonthly(terms(), 0)).toBe(0)
   })
 
-  it('利率 0（預金）なら単純な割り算：⌈(目標額 − 貯まっている額 − 児童手当の合計) ÷ 月数⌉', () => {
+  it('利率 0（預金）なら単純な割り算：⌈(目標額 − すでに貯めた額 − 児童手当の合計) ÷ 月数⌉', () => {
     const t = terms({
       months: 120,
       monthlyRate: 0,

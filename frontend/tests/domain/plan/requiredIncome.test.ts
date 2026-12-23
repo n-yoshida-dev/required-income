@@ -1,5 +1,5 @@
 /**
- * 要る世帯年収と埋め方の換算。期待値は金額を直書きせず、「答えの収入を税の計算に通すと要る手取りに届き、
+ * 必要な世帯年収と足りない分の補い方。期待値は金額を直書きせず、「答えの収入を税の計算に通すと要る手取りに届き、
  * 1 刻み下げると届かない」「総当たりの最小と一致する」の形で固定する（税の表が変わっても壊れない）。
  */
 
@@ -154,7 +154,7 @@ describe('requiredHouseholdGross（解いた年収を税の計算に通すと要
   })
 })
 
-describe('incomeConversions（埋め方の換算）', () => {
+describe('incomeConversions（足りない分の補い方）', () => {
   const ctx = contextOf(couple, 2033)
   const expectedNet = householdTaxAt(ctx, ctx.expected).netIncome
   const target = expectedNet + 1300000
@@ -185,7 +185,7 @@ describe('incomeConversions（埋め方の換算）', () => {
     expect(netWith(ctx, 'adult-2', { main: other.required - STEP })).toBeLessThan(target)
   })
 
-  it('要る世帯年収の答えが今の見込みを下回るときは、本業を今から上へ探し直す', () => {
+  it('必要な世帯年収の答えが今の見込みを下回るときは、本業を今から上へ探し直す', () => {
     // 答えを今より低くした偽物を渡しても、本業の換算は今以上になる
     const fake = requiredHouseholdGross(ctx, target)
     if (fake === null) throw new Error('解けるはず')
@@ -217,7 +217,7 @@ describe('incomeConversions（埋め方の換算）', () => {
   })
 })
 
-describe('0 円の年が無い計画の要る世帯年収は、年収 0 円の年の扱い（T42）で変わらない', () => {
+describe('0 円の年が無い計画の必要な世帯年収は、年収 0 円の年の扱い（T42）で変わらない', () => {
   // T42 の前と同じ額を固定するため、ここだけ金額を直書きする（税の表を変えたら、変わった理由を確かめて直す）
   it.each([
     {

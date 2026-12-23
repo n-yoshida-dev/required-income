@@ -6,7 +6,7 @@
  *
  * 呼び方は、換算が動かす大人（`personId`）で決める（T35）。本業・副業の行は「いちばん稼ぐ大人」、
  * 3 つ目の行は「いちばん稼ぐ大人でない方」の換算で、パートナーの方が稼ぐ世帯では本人が 3 つ目の行に来るため。
- * いちばん稼ぐのが本人（ふつうの形）なら「本業を上げるなら」「副業なら」「パートナーの収入を上げるなら」のまま。
+ * いちばん稼ぐのが本人（ふつうの形）なら「本業で補う」「副業で補う」「パートナーの収入で補う」のまま。
  * 大人の呼び方は `shared/adultNames.ts`（T21）
  */
 
@@ -19,7 +19,7 @@ import { roundMan } from '../shared/displayMan'
 /** 換算の行 1 つ */
 export type ConversionRow = {
   key: 'mainJob' | 'sideJob' | 'otherAdult'
-  /** 埋め方の名前（「本業を上げるなら」など） */
+  /** 埋め方の名前（「本業で補う」など） */
   name: string
   /** 年額か月額か */
   per: '年' | '月'
@@ -47,11 +47,11 @@ export function conversionRows(
   if (conversions === null) return []
   const { mainJob, sideJob, otherAdult } = conversions
   const rows: (ConversionRow | null)[] = [
-    row('mainJob', `${ownerPrefix(mainJob, selfId)}本業を上げるなら`, '年', mainJob, 0, null),
-    row('sideJob', `${ownerPrefix(sideJob, selfId)}副業なら`, '月', sideJob, 1, SIDE_JOB_NOTE),
+    row('mainJob', `${ownerPrefix(mainJob, selfId)}本業で補う`, '年', mainJob, 0, null),
+    row('sideJob', `${ownerPrefix(sideJob, selfId)}副業で補う`, '月', sideJob, 1, SIDE_JOB_NOTE),
     row(
       'otherAdult',
-      `${otherAdult?.personId === selfId ? SELF_NAME : PARTNER_NAME}の収入を上げるなら`,
+      `${otherAdult?.personId === selfId ? SELF_NAME : PARTNER_NAME}の収入で補う`,
       '年',
       otherAdult,
       0,

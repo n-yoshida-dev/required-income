@@ -129,7 +129,7 @@ describe('evaluate：見本の世帯', () => {
       (car.price - Math.round(car.price * defaults.car.resaleRate.value)) /
         (car.replaceEveryYears * 12),
     )
-    // 車を買う年（2029 年）は、1 人目が 3 月で高校を出る年でもある（子の費用のカード。T9）。
+    // 車を買う年（2029 年）は、1 人目が 3 月で高校を出る年でもある（子どもの費用のカード。T9）。
     // 理由は金額の大きい順に 3 つまで：車のローンの返済が始まり、1 人目の学校が減り、次の車の積立が始まる
     expect(labels[1]?.map(([label]) => label)).toEqual([
       '車のローンの返済',
@@ -147,7 +147,7 @@ describe('evaluate：見本の世帯', () => {
     expect(carBandsOf('車の維持費').map((b) => [b.monthly, b.from])).toEqual([
       [car.monthlyUpkeep, yearMonth(2029, 1)],
     ])
-    // 返済：借りる額（価格 − 頭金）・テストの金利・35 年の元利均等（monthlyLoanPayment）。
+    // 返済：借入額（価格 − 頭金）・テストの金利・35 年の元利均等（monthlyLoanPayment）。
     // 理由は金額の大きい順に 3 つまで（頭金と諸費用の積立の −8,000 は 4 つ目で出ない）
     const [home] = sample.homeGoals
     if (home === undefined) throw new Error('見本に家のカードが無い')
@@ -187,7 +187,7 @@ describe('evaluate：見本の世帯', () => {
     expect(changes.at(-1)).toEqual([['車のローンの返済', 'end']])
   })
 
-  it('埋め方の換算は、要る世帯年収が見込みを上回る段だけにあり、どれも届く', () => {
+  it('足りない分の補い方は、必要な世帯年収が見込みを上回る段だけにあり、どれも届く', () => {
     const short = result.steps.filter((s) => (s.requiredGross ?? Infinity) > s.expectedGross)
     expect(result.conversions.map((c) => c.fromYear)).toEqual(short.map((s) => s.fromYear))
     for (const conversion of result.conversions) {
@@ -236,7 +236,7 @@ describe('evaluate：見本の世帯', () => {
 })
 
 describe('evaluate：段の中の数字は段の値になった年に揃える', () => {
-  it('昇給のある計画で、見込みの世帯年収はその年の見込みで、換算の有無は「要る世帯年収 ＞ 見込み」と一致する', () => {
+  it('昇給のある計画で、見込みの世帯年収はその年の見込みで、換算の有無は「必要な世帯年収 ＞ 見込み」と一致する', () => {
     // 2034 年からの月 8,000 円は段を分けない（年 9.6 万円）が、段の値になる年を 2034 年にずらす
     const plan = makePlan({
       adults: [adult({ raiseRate: 0.03 })],
@@ -296,18 +296,18 @@ describe('evaluate：次の段', () => {
     const [before, after] = result.steps
     expect(before?.expectedGross).toBe(6000000)
     expect(after?.expectedGross).toBe(3000000)
-    // 要る年収は今の年収より低いが、見込みより高い。足りない段にだけ換算がある
+    // 必要な年収は今の年収より低いが、見込みより高い。足りない段にだけ換算がある
     expect(after?.requiredGross).toBeLessThan(result.currentGross)
     expect(after?.requiredGross).toBeGreaterThan(3000000)
     expect(result.conversions.map((c) => c.fromYear)).toEqual([2034])
     expect(result.conversions[0]?.shortfallNet).toBeGreaterThan(0)
-    // 大人 1 人・副業なしなので、本業の換算の届く額と要る年収は同じ額
+    // 大人 1 人・副業なしなので、本業の換算の届く額と必要な年収は同じ額
     expect(result.conversions[0]?.mainJob?.required).toBe(after?.requiredGross)
     // 今の年収では足りても、見込みで足りない段を「足ります」に隠さない
     expect(result.nextStep).toBe(after)
   })
 
-  it('等級の段差で、額面は見込みが要る年収を上回っても、手取りが足りなければ足りない段にする（T36）', () => {
+  it('等級の段差で、額面は見込みが必要な年収を上回っても、手取りが足りなければ足りない段にする（T36）', () => {
     // 1 年だけの計画（2032 年に退職）。額面を 1 万円上げると手取りが下がる所を探し、その間に要る手取りを置く
     const person = (annualIncome: number) => adult({ birthYear: 1967, annualIncome })
     const netAt = (annualIncome: number): number => {
@@ -335,7 +335,7 @@ describe('evaluate：次の段', () => {
     const result = evaluate(plan, tables, defaults)
     expect(result.steps).toHaveLength(1)
     const [step] = result.steps
-    // 前は「要る年収（low）≦ 見込み（high）」の額面で比べ、足りるとしていた
+    // 前は「必要な年収（low）≦ 見込み（high）」の額面で比べ、足りるとしていた
     expect(step?.short).toBe(true)
     expect(step?.requiredGross).toBeGreaterThan(step?.expectedGross ?? Infinity)
     expect(result.conversions.map((c) => c.fromYear)).toEqual([2031])
@@ -387,7 +387,7 @@ describe('evaluate：次の段', () => {
         netAt(2031) - netAt(2036),
       )
       expect(after?.mainJob?.current).toBe(3000000)
-      // 要る年収は変わらず、次の段は最初の段のまま
+      // 必要な年収は変わらず、次の段は最初の段のまま
       expect(result.steps[1]?.requiredGross).toBe(result.steps[0]?.requiredGross)
       expect(result.nextStep).toBe(result.steps[0])
       expect(result.steps.map((s) => s.expectedChange)).toEqual([
@@ -551,7 +551,7 @@ describe('evaluate：次の段', () => {
       })
     })
 
-    it('要る手取りも変わった段は、要る年収の動きが小さくても、前の段の続きにしない', () => {
+    it('要る手取りも変わった段は、必要な年収の動きが小さくても、前の段の続きにしない', () => {
       const plan = planOf({
         adults: [
           adult({
@@ -689,8 +689,8 @@ describe('evaluate：起点の年のもうすぐ使うお金（T39）', () => {
   })
 })
 
-describe('evaluate：要る年収で残る手取り（surplusNet。T44）', () => {
-  it('もう 1 人の年収だけで足りる段は、税でない余りを持つ。要る年収 ＝ 要る手取り ＋ 税・社会保険 ＋ 余り', () => {
+describe('evaluate：必要な年収で残る手取り（surplusNet。T44）', () => {
+  it('もう 1 人の年収だけで足りる段は、税でない余りを持つ。必要な年収 ＝ 要る手取り ＋ 税・社会保険 ＋ 余り', () => {
     const plan = makePlan({
       adults: [adult(), adult({ id: 'adult-2', annualIncome: 4200000 })],
       living: { monthlyLivingCost: 100000, monthlyRent: 50000 },
@@ -716,7 +716,7 @@ describe('evaluate：要る年収で残る手取り（surplusNet。T44）', () =
 })
 
 describe('evaluate：知らせ', () => {
-  it('大学資金・老後資金：使う月まで 12 か月を切り、家計から足す額が残っていれば知らせる（T39）', () => {
+  it('大学資金・老後資金：使う月まで 12 か月を切り、家計からの積立額が残っていれば知らせる（T39）', () => {
     const fundsAt = (
       base: [number, number],
       saved: number,
@@ -870,7 +870,7 @@ describe('evaluate：知らせ', () => {
     expect(evaluate(makePlan(), tables, defaults).notices).toEqual([])
   })
 
-  it('会社員だけの世帯は、要る年収がもう 1 人の年収だけで足りる段でも、概算を知らせない（T44）', () => {
+  it('会社員だけの世帯は、必要な年収がもう 1 人の年収だけで足りる段でも、概算を知らせない（T44）', () => {
     const plan = makePlan({
       adults: [adult(), adult({ id: 'adult-2', annualIncome: 4200000 })],
       living: { monthlyLivingCost: 100000, monthlyRent: 50000 },

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 /** 階段の段の読み上げ名（年と金額）を上から順に。計算の結果が同じかを比べる */
 async function stairLabels(page: Page): Promise<string[]> {
   return page
-    .getByRole('group', { name: '階段' })
+    .getByRole('group', { name: 'グラフ' })
     .getByRole('button')
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))
 }
@@ -27,16 +27,17 @@ async function steadyStairs(page: Page, times = 4): Promise<string[]> {
 }
 
 // T34（Astra の指摘 2）：数の欄を消している途中の数字で計算・保存しない。
-// 生活費「40」を 1 字ずつ消して空にし、そのまま下のタブで「ながめる」へ移っても、40 で計算した結果が出る（途中の 4 ではない）
+// 生活費「40」を 1 字ずつ消して空にし、そのまま下のタブで「結果」へ移っても、40 で計算した結果が出る（途中の 4 ではない）
 test('生活費を消して空のまま下のタブで移っても、消す前の値で計算・保存される', async ({ page }) => {
   await page.goto('./')
-  await page.getByRole('button', { name: '自分の数字にする' }).click()
+  await page.getByRole('button', { name: '自分の数字で試す' }).click()
   await page
     .getByRole('navigation', { name: '計画の区分' })
     .getByRole('link', { name: /^\d 目標/ })
     .click()
-  await page.getByRole('button', { name: '家を足す' }).click()
-  await page.getByRole('button', { name: '要る年収を見る' }).click()
+  await page.getByRole('button', { name: '家', exact: true }).click()
+  await page.getByRole('button', { name: 'この家を追加' }).click()
+  await page.getByRole('button', { name: '必要な年収を見る' }).click()
   await steadyStairs(page)
 
   /** 暮らしの区分の生活費の欄を開く */
@@ -53,10 +54,10 @@ test('生活費を消して空のまま下のタブで移っても、消す前�
   let living = await openLiving()
   await living.click()
   await living.pressSequentially('40')
-  await page.getByRole('link', { name: 'ながめる' }).click()
+  await page.getByRole('link', { name: '結果' }).click()
   const with40 = await steadyStairs(page)
 
-  // 「40」を 1 字ずつ消して空にし、欄を押したまま下のタブで「ながめる」へ移る
+  // 「40」を 1 字ずつ消して空にし、欄を押したまま下のタブで「結果」へ移る
   living = await openLiving()
   await expect(living).toHaveValue('40')
   await living.click()
@@ -65,7 +66,7 @@ test('生活費を消して空のまま下のタブで移っても、消す前�
   await expect(living).toHaveValue('4')
   await living.press('Backspace')
   await expect(living).toHaveValue('')
-  await page.getByRole('link', { name: 'ながめる' }).click()
+  await page.getByRole('link', { name: '結果' }).click()
   expect(await steadyStairs(page)).toEqual(with40)
 
   // 開き直しても 40 のまま。欄にも 40 が出る
@@ -82,8 +83,8 @@ test('家族の生まれ年：見本のままの欄を押して打つと、打�
   page,
 }) => {
   await page.goto('./')
-  await page.getByRole('button', { name: '自分の数字にする' }).click()
-  const family = page.getByRole('region', { name: '家族の生まれ年を入れましょう' })
+  await page.getByRole('button', { name: '自分の数字で試す' }).click()
+  const family = page.getByRole('region', { name: '家族の生まれ年' })
   const self = family.getByRole('textbox', { name: /^本人\s*の生まれ年/ })
   const partner = family.getByRole('textbox', { name: /^パートナー\s*の生まれ年/ })
 

@@ -1,9 +1,10 @@
 /**
  * 「計画」の暮らしの区分（SPEC §4.2。T21）：生活費・家賃・市区町村。
- * 畳み「計算に使う割合（変えなくても大丈夫）」に NISA で毎年増える割合・物価が毎年上がる割合・住宅ローンの金利。
+ * 畳み「計算の前提（変えなくても大丈夫）」に NISA の利回り（年）・物価上昇率（年）・住宅ローンの金利。
  * 欄ごとに、何に使う数字かを下に添える（住宅ローンは既定の出どころも。T31）。
  */
 
+import type { LifePlan } from '../../domain/plan/types'
 import { appDefaults, mortgageRateLabel } from '../../data/appData'
 import { MoneyField, MunicipalityField, RateField } from '../shared/fields/Fields'
 import { formatPercent } from '../shared/format'
@@ -20,6 +21,12 @@ export function LivingSection({ editor }: Props) {
   const { plan } = editor
   const foldHasIssue = [...editor.issues.keys()].some((key) => key.startsWith(ASSUMPTIONS_PREFIX))
 
+  /** 暮らしの金額を直した計画 */
+  const withLiving = (living: Partial<LifePlan['living']>): LifePlan => ({
+    ...plan,
+    living: { ...plan.living, ...living },
+  })
+
   return (
     <>
       <div className="plan__block">
@@ -29,10 +36,10 @@ export function LivingSection({ editor }: Props) {
           {...fieldState(editor, 'living.monthlyLivingCost')}
           value={plan.living.monthlyLivingCost}
           onChange={(monthlyLivingCost) =>
-            editor.set('living.monthlyLivingCost', {
-              ...plan,
-              living: { ...plan.living, monthlyLivingCost },
-            })
+            editor.set('living.monthlyLivingCost', withLiving({ monthlyLivingCost }))
+          }
+          onRestore={(monthlyLivingCost) =>
+            editor.restore('living.monthlyLivingCost', withLiving({ monthlyLivingCost }))
           }
         />
         <MoneyField
@@ -40,8 +47,9 @@ export function LivingSection({ editor }: Props) {
           perMonth
           {...fieldState(editor, 'living.monthlyRent')}
           value={plan.living.monthlyRent}
-          onChange={(monthlyRent) =>
-            editor.set('living.monthlyRent', { ...plan, living: { ...plan.living, monthlyRent } })
+          onChange={(monthlyRent) => editor.set('living.monthlyRent', withLiving({ monthlyRent }))}
+          onRestore={(monthlyRent) =>
+            editor.restore('living.monthlyRent', withLiving({ monthlyRent }))
           }
         />
         <MunicipalityField
@@ -53,9 +61,9 @@ export function LivingSection({ editor }: Props) {
       </div>
 
       {/* 本人の指摘：「前提を確かめる」では、何の前提か・自分が調べるのかが分からない（2026-11-29）。変えなくてよい物だと名前で伝え、欄ごとに何に使うかを添える */}
-      <Fold summary="計算に使う割合（変えなくても大丈夫）" forceOpen={foldHasIssue}>
+      <Fold summary="計算の前提（変えなくても大丈夫）" forceOpen={foldHasIssue}>
         <RateField
-          label="NISA で毎年増える割合"
+          label="NISA の利回り（年）"
           unit="%"
           note="大学資金・老後資金の NISA で使います"
           {...fieldState(editor, 'assumptions.investmentReturnRate')}
@@ -68,9 +76,9 @@ export function LivingSection({ editor }: Props) {
           }
         />
         <RateField
-          label="物価が毎年上がる割合"
+          label="物価上昇率（年）"
           unit="%"
-          note="0% なら、値段は今のままで数えます"
+          note="0% にすると、今の物価のまま計算します"
           {...fieldState(editor, 'assumptions.inflationRate')}
           value={plan.assumptions.inflationRate}
           onChange={(inflationRate) =>
@@ -84,7 +92,7 @@ export function LivingSection({ editor }: Props) {
         <RateField
           label="住宅ローンの金利"
           unit="%"
-          note={`家の目標のローンで使います。既定：${mortgageRateLabel}（${formatPercent(appDefaults.assumptions.mortgageRate.value)}）`}
+          note={`家の目標のローンで使います。初期値：${mortgageRateLabel}（${formatPercent(appDefaults.assumptions.mortgageRate.value)}）`}
           {...fieldState(editor, 'assumptions.mortgageRate')}
           value={plan.assumptions.mortgageRate}
           onChange={(mortgageRate) =>

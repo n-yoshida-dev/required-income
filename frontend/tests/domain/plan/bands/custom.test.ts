@@ -97,11 +97,11 @@ describe('customBands：一度きり', () => {
     ])
   })
 
-  it('貯まっている額を引いてから割る（70 万円 ÷ 7 か月 = 10 万円）', () => {
+  it('すでに貯めた額を引いてから割る（70 万円 ÷ 7 か月 = 10 万円）', () => {
     expect(customBands(once({ saved: 300000 }), ctx)[0]?.monthly).toBe(100000)
   })
 
-  it('貯まっている額が使う額以上なら月額 0 の帯', () => {
+  it('すでに貯めた額が使う額以上なら月額 0 の帯', () => {
     expect(customBands(once({ saved: 1000000 }), ctx)[0]?.monthly).toBe(0)
     expect(customBands(once({ saved: 1200000 }), ctx)[0]?.monthly).toBe(0)
   })
@@ -119,7 +119,7 @@ describe('customBands：一度きり', () => {
     expect(() => customBands(once({ direction: 'income' }), ctx)).toThrow(/支出だけ/)
   })
 
-  it('貯まっている額が負なら投げる', () => {
+  it('すでに貯めた額が負なら投げる', () => {
     expect(() => customBands(once({ saved: -1 }), ctx)).toThrow(RangeError)
   })
 })

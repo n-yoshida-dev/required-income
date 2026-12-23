@@ -1,11 +1,11 @@
 /**
- * 段の読み方（W18。SPEC §4.1）。「ながめる」が図の意味を字で出すための判定を、画面の外に置く。
+ * 段の読み方（W18。SPEC §4.1）。「結果」が図の意味を字で出すための判定を、画面の外に置く。
  *
  * - 今の年収で足りる最後の年（次の段の前の年）
  * - 段の理由を、始まる・終わる・増える・減るの組に分ける
  * - 前の段より下がる段と、下がった理由（要る手取りを下げる向きの理由のうち、いちばん大きい物）
  * - 階段の終わりより後の目標があるときの最後の年と、働く大人がいない計画か（T43。知らせから読む）
- * - 次の段より先の流れ：いちばん高い段と、最後に落ち着く段（D42。概要の 3 つ目の箇条書き）と、見込みの年収の下がり（T41）
+ * - 次の段より先の流れ：いちばん高い段と、最後に落ち着く段（D42。概要の 3 つ目の箇条書き）と、見込み年収の下がり（T41）
  *
  * 言葉（「始まる」など）は画面が持つ。ここは組と順番だけを決める。
  */
@@ -44,7 +44,7 @@ export function enoughUntilYear(
 
 /**
  * 階段の終わりより後に始まる・使う目標があるとき、計算に入っている最後の年。無ければ null（T43）。
- * これがあるあいだは「やりたいことを全部やっても足ります」と言い切らない
+ * これがあるあいだは「やりたいことを全部かなえても足ります」と言い切らない
  */
 export function countedUntilYear(notices: readonly Notice[]): Year | null {
   for (const notice of notices) {
@@ -53,7 +53,7 @@ export function countedUntilYear(notices: readonly Notice[]): Year | null {
   return null
 }
 
-/** 大人が全員「働いていない」ので要る年収を出せない計画か（T43）。解けない段を「届かない」と言わないために使う */
+/** 大人が全員「働いていない」ので必要な年収を計算できない計画か（T43）。解けない段を「届かない」と言わないために使う */
 export function noWorkerIn(notices: readonly Notice[]): boolean {
   return notices.some((notice) => notice.kind === 'noWorker')
 }
@@ -76,7 +76,7 @@ export function causeGroups(causes: readonly StepCause[]): CauseGroup[] {
 }
 
 /**
- * 前の段より下がる段。要る世帯年収で比べ、解けない段（null）はいちばん高いとみなす（図で枠の上端まで伸ばすのと同じ）。
+ * 前の段より下がる段。必要な世帯年収で比べ、解けない段（null）はいちばん高いとみなす（図で枠の上端まで伸ばすのと同じ）。
  * 下がった理由は、要る手取りを下げる向き（`monthlyDelta` が負）の理由のうち、いちばん大きい物
  */
 export function fallingSteps(
@@ -108,7 +108,7 @@ type OutlookStep = Pick<Step, 'fromYear' | 'toYear' | 'requiredGross' | 'expecte
 export type OutlookPoint = {
   fromYear: Year
   toYear: Year
-  /** 要る世帯年収。解けない段は null */
+  /** 必要な世帯年収。解けない段は null */
   requiredGross: number | null
 }
 
@@ -121,18 +121,18 @@ export type StepOutlook = {
   /** 最後の段（最後に落ち着く段）。次の段かいちばん高い段と同じなら null */
   last: (OutlookPoint & { fall: FallingStep | null }) | null
   /**
-   * 見込みの年収が下がって始まった段のうち、下がった額がいちばん低い物（同じなら早い段。T41）。無ければ null。
+   * 見込み年収が下がって始まった段のうち、下がった額がいちばん低い物（同じなら早い段。T41）。無ければ null。
    * `toYear` は下がったままの最後の年。階段の終わりまで上がらなければ null
    */
   expectedFall: { fromYear: Year; toYear: Year | null; expectedGross: number } | null
 }
 
-/** 見込みだけが動いて分かれた段か（要る年収は前の段とほぼ同じなので、前の段の続きとして読む。T41） */
+/** 見込みだけが動いて分かれた段か（必要な年収は前の段とほぼ同じなので、前の段の続きとして読む。T41） */
 export function continuesPrevious(step: Pick<Step, 'expectedChange'> | undefined): boolean {
   return step?.expectedChange?.sameRequired === true
 }
 
-/** `index` の段の要る年収が続く最後の年。見込みだけが動いた続きの段も含める（T41） */
+/** `index` の段の必要な年収が続く最後の年。見込みだけが動いた続きの段も含める（T41） */
 export function levelEndYear(
   steps: readonly Pick<Step, 'toYear' | 'expectedChange'>[],
   index: number,
@@ -145,7 +145,7 @@ export function levelEndYear(
 }
 
 /**
- * `index` の段の要る年収が続くあいだの、いちばん高い額（解けない段があれば null）。見込みだけが動いた続きの段も含める（T41）。
+ * `index` の段の必要な年収が続くあいだの、いちばん高い額（解けない段があれば null）。見込みだけが動いた続きの段も含める（T41）。
  * 続きの段は前の段より少しだけ高いことがあり、飛ばすだけだと「計画」のいちばん高い段（`peakGross`。SPEC §3.8）と額が食い違うため
  */
 export function levelPeakGross(
@@ -165,7 +165,7 @@ export function levelPeakGross(
  * 次の段が無い・次の段が最後の段（その先に段が無い）ときは null（箇条書きを出さない）。
  * 最後の段が前の段より下がるなら、その下がり方（`fallingSteps` の 1 つ）を添える。
  *
- * 見込みだけが動いて分かれた段（下がった段と戻った段。`expectedChange.sameRequired`。T41）は要る年収が前の段とほぼ同じなので、前の段の続きとして読み、
+ * 見込みだけが動いて分かれた段（下がった段と戻った段。`expectedChange.sameRequired`。T41）は必要な年収が前の段とほぼ同じなので、前の段の続きとして読み、
  * いちばん高い段・最後の段にしない（「2036年からは 496万円です」と、変わっていない額を言わないため）。いちばん高い段の額は、続きの段も含めた最大にする。
  * 見込みの下がりは `expectedFall` で別に返す
  */
@@ -212,7 +212,7 @@ export function stepOutlook(
   }
 }
 
-/** 見込みの年収が下がって始まった段のうち、下がった額がいちばん低い物（同じなら早い段）。無ければ null（T41） */
+/** 見込み年収が下がって始まった段のうち、下がった額がいちばん低い物（同じなら早い段）。無ければ null（T41） */
 function deepestExpectedFall(steps: readonly OutlookStep[]): StepOutlook['expectedFall'] {
   let deepest: StepOutlook['expectedFall'] = null
   for (const { fromYear, expectedChange } of steps) {

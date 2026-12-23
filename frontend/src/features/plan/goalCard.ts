@@ -29,7 +29,7 @@ export type GoalBandsResult = { ok: true; bands: Band[] } | { ok: false; message
  * カード 1 枚の帯を出す。入力の契約違反（`RangeError`）は理由として返し、カードに出す。
  * それ以外の例外はプログラムの不具合なので投げ直す
  *
- * @param tables 子の費用のカードが読む制度データ（`masterTables` をそのまま渡してよい）
+ * @param tables 子どもの費用のカードが読む制度データ（`masterTables` をそのまま渡してよい）
  */
 export function goalBands(
   plan: LifePlan,
@@ -54,7 +54,7 @@ export function goalBands(
  * 大学資金・老後資金のカードの積立の答え（到達額とその内訳）。domain の `fundPlanOf` をそのまま返す（ここでは計算しない）。
  * 期限が過ぎている（積み立てる月が無い）・入力が契約に反するときは null（理由は帯の所に出る）
  *
- * @param tables 子の費用・大学資金のカードが読む制度データ（`masterTables` をそのまま渡してよい）
+ * @param tables 子どもの費用・大学資金のカードが読む制度データ（`masterTables` をそのまま渡してよい）
  */
 export function goalFund(
   plan: LifePlan,

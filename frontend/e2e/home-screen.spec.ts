@@ -55,9 +55,9 @@ test('タブの題名とホーム画面の名前が本人の選んだ名前で�
   expect(startResponse.status()).toBe(200)
 })
 
-test('「ながめる」のいちばん下に、知らせ先のリンクがあり、横にはみ出さない', async ({ page }) => {
+test('「結果」のいちばん下に、知らせ先のリンクがあり、横にはみ出さない', async ({ page }) => {
   await page.goto('./')
-  const link = page.getByRole('link', { name: 'GitHub で知らせてください' })
+  const link = page.getByRole('link', { name: 'GitHub でお知らせください' })
   await expect(link).toBeVisible()
   await expect(link).toHaveAttribute(
     'href',
@@ -72,12 +72,10 @@ test('「ながめる」のいちばん下に、知らせ先のリンクがあ�
   expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth)
 })
 
-test('入力の途中の「ながめる」には、知らせ先を出さない（今やること 1 つだけ）', async ({
-  page,
-}) => {
+test('入力の途中の「結果」には、知らせ先を出さない（今やること 1 つだけ）', async ({ page }) => {
   await page.goto('./')
-  await page.getByRole('button', { name: '自分の数字にする' }).click()
-  await page.getByRole('link', { name: 'ながめる' }).click()
-  await expect(page.getByRole('link', { name: '続きを入れる' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'GitHub で知らせてください' })).toHaveCount(0)
+  await page.getByRole('button', { name: '自分の数字で試す' }).click()
+  await page.getByRole('link', { name: '結果' }).click()
+  await expect(page.getByRole('link', { name: '続きを入力する' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'GitHub でお知らせください' })).toHaveCount(0)
 })

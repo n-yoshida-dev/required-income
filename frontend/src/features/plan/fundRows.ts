@@ -18,15 +18,15 @@ export type FundRow = {
   label: string
   /** 見せる値の円（0.1 万円単位） */
   yen: Yen
-  /** 貯まっている額の行だけ：今の額（入れた額）。使う月までに増えないときは null（行は 1 つの数字だけ） */
+  /** すでに貯めた額の行だけ：今の額（入れた額）。使う月までに増えないときは null（行は 1 つの数字だけ） */
   fromYen: Yen | null
 }
 
 /**
- * 到達額の行と答えを作る。児童手当の行は回すときだけ、貯まっている額の行は 0 より大きいときだけ
+ * 到達額の行と答えを作る。児童手当の行は回すときだけ、すでに貯めた額の行は 0 より大きいときだけ
  *
  * @param allocate 児童手当を回すか（大学資金のカードの「回す」）
- * @param saved 入れた貯まっている額（今の額）
+ * @param saved 入れたすでに貯めた額（今の額）
  */
 export function fundRows(
   reached: FundPlan['reached'],
@@ -39,13 +39,13 @@ export function fundRows(
     rows.push({ key: 'allowance', label: '児童手当', fromYen: null })
     raw.push(reached.allowance)
   }
-  rows.push({ key: 'household', label: '家計から足す', fromYen: null })
+  rows.push({ key: 'household', label: '家計からの積立', fromYen: null })
   raw.push(reached.household)
   if (reached.saved > 0) {
     // 利回りで増えるなら「今の額 → 使う月の額」と並べる。増えない（預金・利回り 0）なら 1 つだけ
     rows.push({
       key: 'saved',
-      label: '貯まっている額',
+      label: 'すでに貯めた額',
       fromYen: reached.saved === saved ? null : saved,
     })
     raw.push(reached.saved)

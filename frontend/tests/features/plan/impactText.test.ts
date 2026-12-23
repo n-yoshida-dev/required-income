@@ -46,7 +46,7 @@ describe('impactText：オンのカード（外すと）', () => {
     expect(line(impact('remove', solved(9980000), solved(9980000)))).toBe('外しても 変わらない')
   })
 
-  it('差は「ながめる」に出る四捨五入した万円どうしの引き算（円の差の四捨五入ではない）', () => {
+  it('差は「結果」に出る四捨五入した万円どうしの引き算（円の差の四捨五入ではない）', () => {
     // 998.4 → 998、997.6 → 998。円の差は 0.8 万円だが、画面の数字どうしは同じなので「変わらない」
     expect(line(impact('remove', solved(9984000), solved(9976000)))).toBe('外しても 変わらない')
     // 998.6 → 999、998.4 → 998。円の差は 0.2 万円でも、画面の数字どうしは 1 万円違う
@@ -78,7 +78,7 @@ describe('impactText：計算できないとき', () => {
 })
 
 describe('peakText（節の頭の基準）', () => {
-  it('解ければ四捨五入した万円、解けなければ「ながめる」と同じ「届かない」、段が無ければ出さない', () => {
+  it('解ければ四捨五入した万円、解けなければ「結果」と同じ「届かない」、段が無ければ出さない', () => {
     expect(peakText(solved(9984000))).toEqual({ amount: '998万円', solved: true })
     expect(peakText(solved(12300000))).toEqual({ amount: '1,230万円', solved: true })
     expect(peakText(UNSOLVABLE)).toEqual({ amount: '届かない', solved: false })

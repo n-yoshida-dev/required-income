@@ -1,8 +1,8 @@
 /**
- * 「見直す」の数字（SPEC §4.3「次の段といちばん高い段が、いくら変わったかを数字で出す」）。計算はせず、2 つの `Evaluation` を並べるだけ。
+ * 「試算」の数字（SPEC §4.3「必要な年収がいちばん多い年の額が、いくら変わったかを出す」）。計算はせず、2 つの `Evaluation` を並べるだけ。
  *
- * - 次の段：`Evaluation.nextStep`（今の世帯年収を上回るか、見込みの収入では足りない最初の段。SPEC §0）。今の計画と案で別の段になってよい
- * - いちばん高い段：要る世帯年収がいちばん大きい段（解けない段はどの段より高い。同じ額なら早い段）
+ * - 次の段：画面には出さず、足りるか足りないかの見分けにだけ使う（T49）。`Evaluation.nextStep`（今の世帯年収を上回るか、見込みの収入では足りない最初の段。SPEC §0）。今の計画と案で別の段になってよい
+ * - いちばん高い段：必要な世帯年収がいちばん大きい段（解けない段はどの段より高い。同じ額なら早い段）
  * - **差（+◯万円／−◯万円）は、今の計画と案で同じ年から始まる段どうしで、どちらも解けているときだけ出す。**
  *   画面に出す万円どうしの引き算（`features/shared/displayMan.ts` の考え方）。
  *   ほかのとき（段の年がずれた・どちらかが「届かない」・足りている⇄段がある、など）は差を出さず、今の計画の値を「前は …」で薄く添える。
@@ -79,8 +79,8 @@ export function highestStepView(evaluation: Evaluation): StepView {
 }
 
 /**
- * 要る世帯年収がいちばん大きい段（解けない段がいちばん高い。同じなら早い段）。段が無ければ null。
- * 見込みだけが動いて分かれた段は前の段の続きとして読み、高さは続きの段も含めた最大で比べる（「ながめる」の概要と同じ。T41）
+ * 必要な世帯年収がいちばん大きい段（解けない段がいちばん高い。同じなら早い段）。段が無ければ null。
+ * 見込みだけが動いて分かれた段は前の段の続きとして読み、高さは続きの段も含めた最大で比べる（「結果」の概要と同じ。T41）
  */
 export function highestStep(steps: readonly Step[]): Step | null {
   let highest: Step | null = null
@@ -116,20 +116,26 @@ export function compareStepViews(before: StepView, after: StepView): SummaryRow 
   }
 }
 
-/** 次の段といちばん高い段を、今の計画と案で並べる */
-export function reviewSummary(
-  base: Evaluation,
-  draft: Evaluation,
-): { next: SummaryRow; highest: SummaryRow } {
+/** 上の数字に出す答え */
+export type ReviewAnswer = {
+  /** いちばん高い段（必要な年収がいちばん多い年）の、今の計画からの変わり方 */
+  highest: SummaryRow
+  /** 案が今の年収で足りるか。足りなければ null。`until` は、後の目標が計算に入っていないとき、入っている最後の年（T43） */
+  enough: { until: number | null } | null
+}
+
+/** 案の答えを、今の計画と並べる（答えは 1 つ。T49） */
+export function reviewSummary(base: Evaluation, draft: Evaluation): ReviewAnswer {
+  const next = nextStepView(draft)
   return {
-    next: compareStepViews(nextStepView(base), nextStepView(draft)),
     highest: compareStepViews(highestStepView(base), highestStepView(draft)),
+    enough: next.kind === 'enough' ? { until: next.until ?? null } : null,
   }
 }
 
 /** 今の計画の値を添えるかけら（「前は」の後に、年と金額、または「足りている」など） */
 function previousOf(view: StepView): string[] {
-  if (view.kind === 'none') return ['前は', '段が無い']
+  if (view.kind === 'none') return ['前は', '表示なし']
   if (view.kind === 'enough') return ['前は', '足りている']
   return [
     '前は',
@@ -149,7 +155,7 @@ function workerMark(evaluation: Evaluation, step: Step): { noWorker?: true } {
   return step.requiredGross === null && noWorkerIn(evaluation.notices) ? { noWorker: true } : {}
 }
 
-/** 段の要る世帯年収の見せる値（解けない段は null） */
+/** 段の必要な世帯年収の見せる値（解けない段は null） */
 function shown(gross: Yen | null): Yen | null {
   return gross === null ? null : roundMan(gross)
 }

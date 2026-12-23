@@ -1,5 +1,5 @@
 /**
- * 階段の図（SPEC §4.1 の 2）。要る世帯年収の段と見込みの線を描き、見込みでも届かない所にだけ色を付ける。
+ * 階段の図（SPEC §4.1 の 2）。必要な世帯年収の段と見込みの線を描き、見込みでも届かない所にだけ色を付ける。
  * 段を押すと `onSelect` でその段の位置を返す（内訳は呼び出し側が出す）。
  *
  * 面と線は SVG を枠いっぱいに伸ばして描き、金額・年・押す所は HTML で重ねる（幅 1280px でも字が大きくならない）。
@@ -19,8 +19,8 @@ type Props = {
   selectedIndex: number | null
   onSelect: (index: number) => void
   /**
-   * 比べる相手の段（「見直す」の今の計画。SPEC §4.3）。渡すと、その要る世帯年収を薄い線で重ねる（同じ目盛り）。
-   * 「ながめる」は渡さない
+   * 比べる相手の段（「試算」の今の計画。SPEC §4.3）。渡すと、その必要な世帯年収を薄い線で重ねる（同じ目盛り）。
+   * 「結果」は渡さない
    */
   compare?: readonly Step[]
   /** 解けない段の読み上げの言葉。既定は「届かない」 */
@@ -51,7 +51,7 @@ export function StairsChart({
   const labelBar = expectedLabel === null ? undefined : bars[expectedLabel.index]
 
   return (
-    <div className="stairs" role="group" aria-label="階段">
+    <div className="stairs" role="group" aria-label="グラフ">
       <svg
         className="stairs__plot"
         viewBox={`0 0 ${FRAME_SIZE} ${FRAME_SIZE}`}

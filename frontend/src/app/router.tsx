@@ -5,7 +5,7 @@
  * - `/#/plan` は「再開する区分」（案内の途中なら済んでいない最初の区分、それ以外は家族）へ置き換える。知らない区分名は家族へ
  * - HashRouter にするのは、vite の `base` が `'./'` で GitHub Pages に置くため（パスのルーターだと再読み込みで 404 になる）
  * - 計画はここで持つ。開いたときに保存から読んで計算し、「計画」で直すたびに確かめて・計算して・保存する（SPEC §4.2）。
- *   「ながめる」は最後に計算できた計画を出す。案内の進み具合（`guide`）も計画と一緒に持ち、保存する（SPEC §5）
+ *   「結果」は最後に計算できた計画を出す。案内の進み具合（`guide`）も計画と一緒に持ち、保存する（SPEC §5）
  * - 開いたまま年をまたいだら、画面が前に戻ったときに保存から作り直す（SPEC §5「年が明けたときの見込み」。T40）
  */
 
@@ -22,6 +22,7 @@ import {
 import { peakGross } from '../domain/plan/impact'
 import type { LifePlan } from '../domain/plan/types'
 import { HomePage } from '../features/home/HomePage'
+import type { GoalDraft } from '../features/plan/addGoals'
 import {
   isPlanSection,
   markDone,
@@ -51,11 +52,11 @@ import {
 
 /** 下のタブ。並びは SPEC §4 の 3 画面の順。絵は線だけ（色は字と同じ。DESIGN.md「下のタブ」） */
 const TABS = [
-  { to: '/', label: 'ながめる', icon: <path d="M3 19h5v-5h5V9h5V4h3" /> },
+  { to: '/', label: '結果', icon: <path d="M3 19h5v-5h5V9h5V4h3" /> },
   { to: '/plan', label: '計画', icon: <path d="M4 5h16v5H4zM4 14h16v5H4z" /> },
   {
     to: '/review',
-    label: '見直す',
+    label: '試算',
     icon: (
       <>
         <path d="M4 8h3m5 0h8M4 16h9m5 0h2" />
@@ -68,7 +69,7 @@ const TABS = [
 
 /** 画面が持つ計画の状態 */
 type AppState = {
-  /** 最後に計算できた計画（「ながめる」が出す。保存した物と同じ） */
+  /** 最後に計算できた計画（「結果」が出す。保存した物と同じ） */
   session: PlanSession
   result: EvaluationResult
   /** 「計画」に出している入力（問題があれば session より新しい） */
@@ -99,7 +100,9 @@ export function AppRouter() {
   const [state, setState] = useState<AppState>(() =>
     openedState(openAndEvaluate(storage, todayYearMonth(new Date()))),
   )
-  /** 「見直す」に、まだ今の計画にしていない案があるか（案は「見直す」の画面が持つ） */
+  /** 「計画」で、足すボタンを押す前の書きかけの目標（種類ごとに 1 つ。タブを行き来しても残す。計画が変わったら捨てる。T46） */
+  const [goalDrafts, setGoalDrafts] = useState<readonly GoalDraft[]>([])
+  /** 「試算」に、まだ今の計画にしていない案があるか（案は「試算」の画面が持つ） */
   const reviewing = useRef(false)
 
   /**
@@ -133,6 +136,7 @@ export function AppRouter() {
    * 無ければ計算し、計算できたら保存する（`commitPlan`）
    */
   const edit = (plan: LifePlan, touched: string[], base: PlanSession = state.session) => {
+    setGoalDrafts([])
     const draft = { plan, touched }
     const outlookMoves = remainingMoves(base.outlookMoves, base.plan, plan)
     if (planIssues(plan).size > 0) {
@@ -172,14 +176,15 @@ export function AppRouter() {
   }
 
   /**
-   * 「見直す」の案を今の計画にする（SPEC §4.3「この案にする」）。「計画」で直したときと同じく、確かめて・計算して・保存する。
-   * 欄をまたぐ問題がある・計算できない案は今の計画にせず、理由を返す（「見直す」が出す）
+   * 「試算」の案を今の計画にする（SPEC §4.3「この内容を計画に反映」）。「計画」で直したときと同じく、確かめて・計算して・保存する。
+   * 欄をまたぐ問題がある・計算できない案は今の計画にせず、理由を返す（「試算」が出す）
    */
   const adopt = (plan: LifePlan, touched: string[]): AdoptResult => {
     const [issue] = planIssues(plan).values()
     if (issue !== undefined) return { ok: false, message: issue }
     const committed = commitPlan(plan, touched, storage, state.session.guide)
     if (!committed.ok) return committed
+    setGoalDrafts([])
     setState((current) => ({
       session: {
         ...current.session,
@@ -211,6 +216,7 @@ export function AppRouter() {
   const backToSample = (): boolean => {
     const returned = returnToSample(storage, todayYearMonth(new Date()))
     if (!returned.ok) return false
+    setGoalDrafts([])
     setState(openedState(returned))
     return true
   }
@@ -274,6 +280,10 @@ export function AppRouter() {
       notices={state.result.ok ? state.result.evaluation.notices : []}
       commitError={state.commitError}
       saveFailed={state.saveFailed}
+      goalDrafts={goalDrafts}
+      onGoalDraft={(draft) =>
+        setGoalDrafts((current) => [...current.filter((other) => other.key !== draft.key), draft])
+      }
       onEdit={(plan, touched) => edit(plan, touched)}
       onStartOwn={startOwn}
       onBackToSample={backToSample}
@@ -321,7 +331,7 @@ export function AppRouter() {
           </Routes>
         </main>
         <nav className="tabs" aria-label="画面">
-          {/* 「計画」は /plan/... のどこにいても「今いる」にする（end は「ながめる」だけ） */}
+          {/* 「計画」は /plan/... のどこにいても「今いる」にする（end は「結果」だけ） */}
           {TABS.map((tab) => (
             <NavLink key={tab.to} to={tab.to} end={tab.to === '/'} className="tabs__link">
               <svg viewBox="0 0 24 24" aria-hidden="true">

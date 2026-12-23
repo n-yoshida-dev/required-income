@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 /** 保存のキー（`src/storage/planStorageV2.ts` の `PLAN_STORAGE_V2_KEY`） */
 const STORAGE_KEY = 'life-plan-simulator.plan.v2'
 
-test('見込みの年収が 3 年後に下がって届かなくなる計画で、その年から足りないと図と言葉に出る', async ({
+test('見込み年収が 3 年後に下がって届かなくなる計画で、その年から足りないと図と言葉に出る', async ({
   page,
 }) => {
   // 年は開いた日から数える（いつ回しても同じ形になるように）。金額はダミーの値
@@ -60,23 +60,23 @@ test('見込みの年収が 3 年後に下がって届かなくなる計画で�
   await page.reload()
 
   const summary = page.getByRole('region', { name: '概要' })
-  // 「足ります」の見出しでなく、下がる年からの要る年収を言い、見込みの年収と比べる
+  // 「足ります」の見出しでなく、下がる年からの必要な年収を言い、見込み年収と比べる
   await expect(summary).toContainText(`${dropYear}年から年収`)
-  await expect(summary).toContainText('が要ります')
-  await expect(summary).toContainText('見込みの年収')
+  await expect(summary).toContainText('が必要です')
+  await expect(summary).toContainText('見込み年収')
   await expect(summary).not.toContainText('今の年収 600万円で足ります')
 
   // 図に足りない色の面がある。下がる年の段を押すと、内訳に「足りない」と埋め方が出る
-  const stairs = page.getByRole('group', { name: '階段' })
+  const stairs = page.getByRole('group', { name: 'グラフ' })
   await expect(stairs.locator('.stairs__gap').first()).toBeAttached()
   const dropStep = stairs.getByRole('button', { name: new RegExp(`^${dropYear}`) })
   await dropStep.click()
   const breakdown = page.locator('.breakdown')
   await expect(breakdown).toContainText('足りない')
-  await expect(breakdown.getByRole('list', { name: '埋め方の換算' })).toBeVisible()
+  await expect(breakdown.getByRole('list', { name: '足りない分の補い方' })).toBeVisible()
 })
 
-test('はじめから足りない世帯の見込みの年収が 5 年後にさらに下がると、その年から不足が増えて出る（T41）', async ({
+test('はじめから足りない世帯の見込み年収が 5 年後にさらに下がると、その年から不足が増えて出る（T41）', async ({
   page,
 }) => {
   const thisYear = new Date().getFullYear()
@@ -130,14 +130,14 @@ test('はじめから足りない世帯の見込みの年収が 5 年後にさ�
   // 次の段は今年からのまま。見込みが下がる年を、その先の流れで言う
   const summary = page.getByRole('region', { name: '概要' })
   await expect(summary).toContainText(`${thisYear}年から年収`)
-  await expect(summary).toContainText(`見込みの年収は、${dropYear}年から 300万円に下がります`)
+  await expect(summary).toContainText(`見込み年収は、${dropYear}年から 300万円に下がります`)
 
   // 図は、下がる前と後のどちらも足りない色。下がる年の段を押すと、下がった見込みと比べた不足が出る
-  const stairs = page.getByRole('group', { name: '階段' })
+  const stairs = page.getByRole('group', { name: 'グラフ' })
   await expect(stairs.locator('.stairs__gap')).toHaveCount(2)
   await stairs.getByRole('button', { name: new RegExp(`^${dropYear}`) }).click()
   const breakdown = page.locator('.breakdown')
-  await expect(breakdown).toContainText('見込みの年収300万円')
+  await expect(breakdown).toContainText('見込み年収300万円')
   await expect(breakdown).toContainText('足りない')
-  await expect(breakdown.getByRole('list', { name: '埋め方の換算' })).toBeVisible()
+  await expect(breakdown.getByRole('list', { name: '足りない分の補い方' })).toBeVisible()
 })

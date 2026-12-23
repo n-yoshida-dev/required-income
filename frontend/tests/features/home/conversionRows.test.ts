@@ -1,5 +1,5 @@
 /**
- * 埋め方の換算の行の呼び方（T35）。行の呼び方（本人・パートナー）が、その行で動かす年収の持ち主と合うこと。
+ * 足りない分の補い方の行の呼び方（T35）。行の呼び方（本人・パートナー）が、その行で動かす年収の持ち主と合うこと。
  * 金額はどれも架空（`.claude/rules/dummy-values.md`）
  */
 
@@ -33,7 +33,7 @@ const nameAndCurrent = (conversions: StepConversions, selfId: string) =>
   conversionRows(conversions, selfId).map((row) => [row.name, row.range?.split(' → ')[0] ?? null])
 
 describe('conversionRows の呼び方（T35）', () => {
-  it('本人がいちばん稼ぐ世帯：今までどおり「本業を上げるなら」「副業なら」「パートナーの収入を上げるなら」', () => {
+  it('本人がいちばん稼ぐ世帯：今までどおり「本業で補う」「副業で補う」「パートナーの収入で補う」', () => {
     const plan = makePlan({
       adults: [
         adult({ annualIncome: 6000000 }),
@@ -41,14 +41,14 @@ describe('conversionRows の呼び方（T35）', () => {
       ],
     })
     expect(nameAndCurrent(conversionsOf(plan, 1000000), 'adult-1')).toEqual([
-      ['本業を上げるなら', '600万円'],
-      ['副業なら', null],
-      ['パートナーの収入を上げるなら', '300万円'],
+      ['本業で補う', '600万円'],
+      ['副業で補う', null],
+      ['パートナーの収入で補う', '300万円'],
     ])
   })
 
   it('パートナーの方が稼ぐ世帯：本業・副業の行はパートナーの物、3 つ目の行は本人の物と呼ぶ', () => {
-    // 本人 300 万・パートナー 600 万。前は「本業を上げるなら 600万円 → …」「パートナーの収入を上げるなら 300万円 → …」と逆だった
+    // 本人 300 万・パートナー 600 万。前は「本業で補う 600万円 → …」「パートナーの収入で補う 300万円 → …」と逆だった
     const plan = makePlan({
       adults: [
         adult({ annualIncome: 3000000 }),
@@ -56,9 +56,9 @@ describe('conversionRows の呼び方（T35）', () => {
       ],
     })
     expect(nameAndCurrent(conversionsOf(plan, 1000000), 'adult-1')).toEqual([
-      ['パートナーの本業を上げるなら', '600万円'],
-      ['パートナーの副業なら', null],
-      ['本人の収入を上げるなら', '300万円'],
+      ['パートナーの本業で補う', '600万円'],
+      ['パートナーの副業で補う', null],
+      ['本人の収入で補う', '300万円'],
     ])
   })
 
@@ -70,16 +70,16 @@ describe('conversionRows の呼び方（T35）', () => {
       ],
     })
     expect(nameAndCurrent(conversionsOf(plan, 500000), 'adult-1')).toEqual([
-      ['パートナーの本業を上げるなら', '500万円'],
-      ['パートナーの副業なら', null],
+      ['パートナーの本業で補う', '500万円'],
+      ['パートナーの副業で補う', null],
     ])
   })
 
-  it('大人が 1 人の世帯：今までどおり「本業を上げるなら」「副業なら」の 2 行', () => {
+  it('大人が 1 人の世帯：今までどおり「本業で補う」「副業で補う」の 2 行', () => {
     const plan = makePlan()
     expect(nameAndCurrent(conversionsOf(plan, 500000), 'adult-1')).toEqual([
-      ['本業を上げるなら', '480万円'],
-      ['副業なら', null],
+      ['本業で補う', '480万円'],
+      ['副業で補う', null],
     ])
   })
 

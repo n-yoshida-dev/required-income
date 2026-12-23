@@ -99,7 +99,7 @@ describe('householdTaxInput', () => {
     expect(input.retirement.byPerson).toEqual([])
   })
 
-  it('子：大学資金のカードがオンなら大学へ行く、無い・オフなら行かない。進路と塾は子の費用のカードから', () => {
+  it('子：大学資金のカードがオンなら大学へ行く、無い・オフなら行かない。進路と塾は子どもの費用のカードから', () => {
     const goals: Goal[] = [
       {
         id: 'u1',

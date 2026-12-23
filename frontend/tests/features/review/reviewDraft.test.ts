@@ -60,7 +60,7 @@ describe('stepValue', () => {
 })
 
 describe('目標の時期と金額', () => {
-  it('種類ごとに動かせる欄（家・車：買う年と価格、大学資金：目標額だけ、老後資金：使い始める年と目標額、子の費用：なし）', () => {
+  it('種類ごとに動かせる欄（家・車：買う年と価格、大学資金：目標額だけ、老後資金：使い始める年と目標額、子どもの費用：なし）', () => {
     const plan = samplePlan()
     const home = goalOf(plan, 'home')
     expect(goalTime(home)?.text).toBe(`${home.purchaseYear}年`)
@@ -140,7 +140,7 @@ describe('目標の時期と金額', () => {
     ])
   })
 
-  it('金額は 0 円の下へ行かない。子の費用は動かない', () => {
+  it('金額は 0 円の下へ行かない。子どもの費用は動かない', () => {
     const car = { ...goalOf(samplePlan(), 'car'), price: 0 }
     expect(stepGoalAmount(car, -1)).toMatchObject({ price: 0 })
     const child = goalOf(samplePlan(), 'childCost')

@@ -57,7 +57,7 @@ describe('goalImpacts：完了条件（T11）', () => {
     }
   })
 
-  it('下がる・変わらない・上がるが分かれる（大学資金のカードは扶養に効き、外すと上がる。旅行と子の費用はいちばん高い段に関わらない）', () => {
+  it('下がる・変わらない・上がるが分かれる（大学資金のカードは扶養に効き、外すと上がる。旅行と子どもの費用はいちばん高い段に関わらない）', () => {
     const direction = new Map(
       impacts.map((impact) => [
         impact.goalId,
@@ -194,7 +194,7 @@ describe('goalImpacts：カードの数の端', () => {
 })
 
 describe('stepRequiredGross', () => {
-  it('evaluate の段の要る世帯年収と同じ値（見本の世帯・物価あり）', () => {
+  it('evaluate の段の必要な世帯年収と同じ値（見本の世帯・物価あり）', () => {
     const plan = samplePlan()
     const inflated: LifePlan = {
       ...plan,

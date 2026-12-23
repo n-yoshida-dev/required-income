@@ -65,7 +65,7 @@ describe('goalSummaries', () => {
     expect(summaries([once(500000)])[0]?.progress).toBe(1)
   })
 
-  it('家は、価格・買う年・貯まり具合（貯まっている額 ÷（頭金 ＋ 諸費用））', () => {
+  it('家は、価格・買う年・貯まり具合（すでに貯めた額 ÷（頭金 ＋ 諸費用））', () => {
     const home = (saved: number): HomeGoal => ({
       id: 'h1',
       enabled: true,
@@ -107,7 +107,7 @@ describe('goalSummaries', () => {
     expect(summaries([bought(2027)])[0]?.progress).toBe(0)
   })
 
-  it('車は、価格・買う年・貯まり具合（現金で買うときだけ。貯まっている額 ÷ 価格。T8）', () => {
+  it('車は、価格・買う年・貯まり具合（現金で買うときだけ。すでに貯めた額 ÷ 価格。T8）', () => {
     const car = (overrides: Partial<CarGoal> = {}): CarGoal => ({
       id: 'c1',
       enabled: true,
@@ -133,7 +133,7 @@ describe('goalSummaries', () => {
     expect(summaries([car({ purchaseYear: 2026 })])[0]?.progress).toBe(0.25)
   })
 
-  it('子の費用は、金額を出さず、期限に高校を出る月を出す。貯まり具合は無い（T9）', () => {
+  it('子どもの費用は、金額を出さず、期限に高校を出る月を出す。貯まり具合は無い（T9）', () => {
     const cost = (childId: string): Goal => ({
       id: 'k1',
       enabled: true,
@@ -146,7 +146,7 @@ describe('goalSummaries', () => {
     })
     // 2010 年 4 月生まれ → 2017 年 4 月に小学校 → 高 3 の 3 月は 2029 年 3 月
     expect(summaries([cost('child-a')])[0]).toMatchObject({
-      name: '子の費用（1人目）',
+      name: '子どもの費用（1人目）',
       amount: null,
       period: '〜2029年3月',
       progress: null,

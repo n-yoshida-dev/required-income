@@ -575,7 +575,7 @@ export type EmploymentRaise = {
 }
 
 /**
- * ある年に、世帯の手取りを `targetNetIncrease` 円だけ増やすには本業の給与をいくらにするか（D31 の「本業を上げるなら」）。
+ * ある年に、世帯の手取りを `targetNetIncrease` 円だけ増やすには本業の給与をいくらにするか（D31 の「本業で補う」）。
  *
  * **給与がいちばん多い大人 1 人を上げる前提**で、`requiredEmploymentGross` を 1 回呼ぶ。
  * 同じ給与が毎年続く前提の換算（`steadyStateEmploymentNetPay`）で、昇給が一度上げたら続くものであることに合わせている。

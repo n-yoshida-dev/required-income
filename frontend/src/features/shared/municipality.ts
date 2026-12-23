@@ -26,9 +26,18 @@ export function lookupMunicipality(code: string): Municipality | null {
 /** コードを人が読める形にする（"神奈川県 横浜市"）。一覧に無ければ null */
 export function describeMunicipality(code: string): string | null {
   const found = lookupMunicipality(code)
-  if (!found) return null
+  return found ? municipalityLabel(found) : null
+}
+
+/** 自治体 1 つを画面に出す形（"神奈川県 横浜市"） */
+export function municipalityLabel(item: Municipality): string {
   // 都道府県そのもの（下 3 桁が 000）は名前と都道府県名が同じなので繰り返さない
-  return found.name === found.prefecture ? found.name : `${found.prefecture} ${found.name}`
+  return item.name === item.prefecture ? item.name : `${item.prefecture} ${item.name}`
+}
+
+/** 都道府県そのもののコード（下 3 桁が 000）か */
+export function isPrefectureCode(code: string): boolean {
+  return code.endsWith('000')
 }
 
 /** 自治体コードの形（5 桁の数字） */
@@ -57,7 +66,7 @@ export function resolveMunicipality(text: string): string | null {
 let cachedOptions: readonly Municipality[] | null = null
 
 /**
- * 入力候補（datalist 用）。コード順。初回だけ組み立てて使い回す。
+ * 全部の自治体。コード順。初回だけ組み立てて使い回す。
  * JS のオブジェクトは "10000" のような整数に見えるキーを "01000" より先に並べるので、明示的に並べ直す
  */
 export function municipalityOptions(): readonly Municipality[] {
@@ -67,4 +76,32 @@ export function municipalityOptions(): readonly Municipality[] {
       .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
   }
   return cachedOptions
+}
+
+/** 候補に出す件数の上限（「市」だけのような字で、千件を超える行を描かないため） */
+const MAX_SUGGESTIONS = 100
+
+/**
+ * 打った字の一部から、市区町村の候補を探す。空白は無視する。
+ *
+ * 並びは、名前がぴったり → 名前の頭が合う（「横浜」→「横浜市」）→ 都道府県から打った形の頭が合う（「神奈川県横」）
+ * → 名前の途中に含む、の順。同じ組の中はコード順。
+ * 都道府県そのものは出さない。同じ見た目の候補（北海道の 2 つの泊村）は、コードの若い方だけを出す
+ */
+export function searchMunicipalities(text: string): readonly Municipality[] {
+  const query = text.replace(/\s/g, '')
+  if (query === '') return []
+  const groups: [Municipality[], Municipality[], Municipality[], Municipality[]] = [[], [], [], []]
+  const seen = new Set<string>()
+  for (const item of municipalityOptions()) {
+    if (isPrefectureCode(item.code)) continue
+    const full = `${item.prefecture}${item.name}`
+    if (seen.has(full)) continue
+    seen.add(full)
+    if (item.name === query) groups[0].push(item)
+    else if (item.name.startsWith(query)) groups[1].push(item)
+    else if (full.startsWith(query)) groups[2].push(item)
+    else if (item.name.includes(query)) groups[3].push(item)
+  }
+  return groups.flat().slice(0, MAX_SUGGESTIONS)
 }

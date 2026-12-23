@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   enoughUntilYear,
@@ -67,6 +68,7 @@ const renderSummary = (props: Partial<ComponentProps<typeof Summary>> = {}) =>
       countedUntil={null}
       adultCount={2}
       allRetired={false}
+      defaults={[]}
       {...props}
     />,
   )
@@ -91,10 +93,10 @@ describe('Summary（概要の枠）', () => {
     cleanup()
   })
 
-  it('見出しの文：「やりたいことを全部やるには、2030年から年収 1,050万円 が要ります」と、あと何年何か月', () => {
+  it('見出しの文：「やりたいことを全部かなえるには、2030年から年収 1,050万円 が必要です」と、あと何年何か月', () => {
     renderSummary()
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やるには、2030年から年収1,050万円が要りますあと3年2か月',
+      'やりたいことを全部かなえるには、2030年から年収1,050万円が必要ですあと3年2か月',
     )
   })
 
@@ -105,11 +107,11 @@ describe('Summary（概要の枠）', () => {
     expect(sentence?.querySelectorAll('.summary__lead')).toHaveLength(1)
     expect(sentence?.querySelectorAll('.summary__line')).toHaveLength(0)
     expect(sentence?.querySelector('.summary__lead')?.querySelectorAll('wbr')).toHaveLength(1)
-    // 金額と「が要ります」は同じ行の組に入れる
-    expect(sentence?.querySelector('.summary__claim')?.textContent).toBe('1,050万円が要ります')
-    // 1 つ目の箇条書きの 1 つ目の文：「今の年収 」「900万円より 」「150万円」「多い」「金額です。」の間に 4 つ
+    // 金額と「が必要です」は同じ行の組に入れる
+    expect(sentence?.querySelector('.summary__claim')?.textContent).toBe('1,050万円が必要です')
+    // 1 つ目の箇条書きの 1 つ目の文：「今の年収 」「900万円では 」「150万円」「足りません。」の間に 3 つ
     const firstSaid = region().querySelector('.summary__said')
-    expect(firstSaid?.querySelectorAll('wbr')).toHaveLength(4)
+    expect(firstSaid?.querySelectorAll('wbr')).toHaveLength(3)
   })
 
   it('「2030年に変わること」の下の理由の行は、外の箇条書きの中の入れ子の箇条書き（T22）', () => {
@@ -123,37 +125,37 @@ describe('Summary（概要の枠）', () => {
     renderSummary()
     expect(region().querySelectorAll('.summary__note')).toHaveLength(1)
     expect(region().querySelector('.summary__note')?.textContent).toBe(
-      '年収：家族の年収の合計。税金と社会保険を引かれる前の金額',
+      '年収は家族の合計で、税金や社会保険料が引かれる前の金額です',
     )
     expect(region().textContent).not.toContain('世帯年収')
   })
 
-  it('見込みの年収が今より下がって届かない段は、1 つ目の箇条書きで見込みと比べる（T36）', () => {
+  it('見込み年収が今より下がって届かない段は、1 つ目の箇条書きで見込みと比べる（T36）', () => {
     renderSummary({
       step: step({ requiredGross: 4570000, expectedGross: 3000000, short: true, causes: [] }),
       currentGross: 6000000,
       outlook: null,
     })
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やるには、2030年から年収457万円が要りますあと3年2か月',
+      'やりたいことを全部かなえるには、2030年から年収457万円が必要ですあと3年2か月',
     )
     expect(points()).toEqual([
-      '見込みの年収 300万円より 157万円多い金額です。2029年までは今の年収で足ります',
+      '見込み年収 300万円では 157万円足りません。2029年までは今の年収で足ります',
     ])
   })
 
   it('箇条書き 3 つ：今の年収との差と足りる年／その年に変わること／その先の流れ', () => {
     renderSummary()
     expect(points()).toEqual([
-      '今の年収 900万円より 150万円多い金額です。2029年までは今の年収で足ります',
+      '今の年収 900万円では 150万円足りません。2029年までは今の年収で足ります',
       '2030年に変わること車の積立が始まる月6.8万円',
-      'いちばん高いのは 2033年からの 1,120万円。2037年からは、車のローンの返済が終わるので 980万円に下がります',
+      'ピークは 2033年からの 1,120万円。2037年からは、車のローンの返済が終わって 980万円に下がります',
     ])
   })
 
   it('次の段が最初の段なら「足ります」を言わない。理由が無ければ 2 つ目、流れが無ければ 3 つ目を出さない', () => {
     renderSummary({ step: step({ causes: [] }), enoughUntil: null, outlook: null })
-    expect(points()).toEqual(['今の年収 900万円より 150万円多い金額です'])
+    expect(points()).toEqual(['今の年収 900万円では 150万円足りません'])
   })
 
   it('理由は「2030年に変わること」の下に、名前と動きの 1 つの言い回しと月額。記号は付けない', () => {
@@ -211,6 +213,7 @@ describe('Summary（概要の枠）', () => {
         countedUntil={null}
         adultCount={2}
         allRetired={false}
+        defaults={[]}
       />,
     )
     expect(region().classList.contains('is-long')).toBe(true)
@@ -225,6 +228,7 @@ describe('Summary（概要の枠）', () => {
         countedUntil={null}
         adultCount={2}
         allRetired={false}
+        defaults={[]}
       />,
     )
     expect(region().classList.contains('is-long')).toBe(true)
@@ -233,7 +237,7 @@ describe('Summary（概要の枠）', () => {
   it('起点の年に始まる段は、文の「2026年から」と重なるので「あと◯年◯か月」も「今から」も出さない', () => {
     renderSummary({ step: step({ fromYear: 2026 }), enoughUntil: null })
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やるには、2026年から年収1,050万円が要ります',
+      'やりたいことを全部かなえるには、2026年から年収1,050万円が必要です',
     )
     expect(region().querySelector('.summary__left')).toBeNull()
     expect(region().textContent).not.toContain('今から')
@@ -242,7 +246,7 @@ describe('Summary（概要の枠）', () => {
   it('解けない段が起点の年に始まるときは、「届かない」の下に 1 語だけ浮く行を出さない', () => {
     renderSummary({ step: step({ fromYear: 2026, requiredGross: null }), enoughUntil: null })
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やると、2026年からは、年収をいくら上げても届かない',
+      'やりたいことを全部かなえるには、2026年からは、年収をいくら上げても足りません',
     )
     expect(region().querySelector('.summary__verb')).toBeNull()
   })
@@ -250,40 +254,36 @@ describe('Summary（概要の枠）', () => {
   it('解けない段は「…年収をいくら上げても 届かない」。1 つ目の箇条書きは今の年収だけと足りる年', () => {
     renderSummary({ step: step({ requiredGross: null }) })
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やると、2030年からは、年収をいくら上げても届かないあと3年2か月',
+      'やりたいことを全部かなえるには、2030年からは、年収をいくら上げても足りませんあと3年2か月',
     )
     expect(points()[0]).toBe('今の年収は 900万円です。2029年までは今の年収で足ります')
   })
 
-  it('次の段が無ければ「やりたいことを全部やっても、今の年収 900万円で足ります」と注だけ', () => {
+  it('次の段が無ければ「やりたいことを全部かなえても、今の年収 900万円で足ります」と注だけ', () => {
     renderSummary({ step: null, enoughUntil: null, outlook: null })
     expect(region().querySelector('.summary__headline')?.textContent).toBe(
-      'やりたいことを全部やっても、今の年収 900万円で足ります',
+      'やりたいことを全部かなえても、今の年収 900万円で足ります',
     )
     expect(region().querySelectorAll('.summary__note')).toHaveLength(1)
     expect(region().querySelector('.summary__points')).toBeNull()
   })
 
-  it('階段の終わりより後の目標があれば「全部やっても足ります」と言い切らず、どの年までの話かを言う（T43）', () => {
+  it('階段の終わりより後の目標があれば「全部かなえても足ります」と言い切らず、どの年までの話かを言う（T43）', () => {
     renderSummary({ step: null, enoughUntil: null, outlook: null, countedUntil: 2039 })
     expect(region().querySelector('.summary__headline')?.textContent).toBe(
-      '2039年までの計算では、今の年収 900万円で足ります。それより先は入っていません',
+      '2039年までの計算では、今の年収 900万円で足ります。それより先は含まれていません',
     )
     expect(region().textContent).not.toContain('全部')
   })
 
-  it('段が 1 つも無ければ「足ります」とは出さず、要る年収を出す年が無いことだけを文で出す', () => {
+  it('段が 1 つも無ければ「足ります」とは出さず、必要な年収を出す年が無いことだけを文で出す', () => {
     const none = { step: null, stepCount: 0, currentGross: 0, enoughUntil: null, outlook: null }
     renderSummary({ ...none, allRetired: true })
-    expect(region().textContent).toBe(
-      '大人がみな退職の年齢を過ぎているので、要る年収を出す年がありません',
-    )
+    expect(region().textContent).toBe('全員が退職年齢を過ぎているため、必要な年収は計算できません')
     cleanup()
     // 片方だけが過ぎている世帯に「大人がみな」と言わない（T43）
     renderSummary({ ...none, allRetired: false })
-    expect(region().textContent).toBe(
-      '退職の年齢を過ぎている人がいるので、要る年収を出す年がありません',
-    )
+    expect(region().textContent).toBe('退職年齢を過ぎた人がいるため、必要な年収は計算できません')
   })
 })
 
@@ -322,6 +322,7 @@ describe('Summary（段の並びから概要の文まで通す。金額はダミ
         countedUntil={null}
         adultCount={2}
         allRetired={false}
+        defaults={[]}
       />,
     )
   }
@@ -338,12 +339,12 @@ describe('Summary（段の並びから概要の文まで通す。金額はダミ
       2029,
     )
     expect(points()[0]).toBe(
-      '今の年収 900万円より 31万円多い金額です。2028年までは今の年収で足ります',
+      '今の年収 900万円では 31万円足りません。2028年までは今の年収で足ります',
     )
-    expect(points().at(-1)).toBe('いちばん高いのは 2032年からの 987万円。2038年からは 987万円です')
+    expect(points().at(-1)).toBe('ピークは 2032年からの 987万円。2038年からは 987万円です')
   })
 
-  it('届かない段が 2 つ：早いほうを「いちばん高い」とし、どちらも「年収をいくら上げても届きません」', () => {
+  it('届かない段が 2 つ：早いほうを「いちばん高い」とし、どちらも「年収をいくら上げても足りません」', () => {
     renderFlow(
       stepsOf([
         [2026, 8520000],
@@ -354,7 +355,7 @@ describe('Summary（段の並びから概要の文まで通す。金額はダミ
       2029,
     )
     expect(points().at(-1)).toBe(
-      '2032年からは、年収をいくら上げても届きません。2036年からは、年収をいくら上げても届きません',
+      '2032年からは、年収をいくら上げても足りません。2036年からは、年収をいくら上げても足りません',
     )
   })
 
@@ -369,9 +370,62 @@ describe('Summary（段の並びから概要の文まで通す。金額はダミ
       2029,
     )
     expect(visibleText(region().querySelector('.summary__sentence'))).toBe(
-      'やりたいことを全部やると、2029年からは、年収をいくら上げても届かないあと2年2か月',
+      'やりたいことを全部かなえるには、2029年からは、年収をいくら上げても足りませんあと2年2か月',
     )
     expect(points()[0]).toBe('今の年収は 900万円です。2028年までは今の年収で足ります')
-    expect(points().at(-1)).toBe('2037年からは、年収をいくら上げても届きません')
+    expect(points().at(-1)).toBe('2037年からは、年収をいくら上げても足りません')
+  })
+
+  describe('仮の答え（T47・D56）', () => {
+    const defaults = [
+      { key: 'income', label: '年収', amount: '900万円', to: '/plan/income' },
+      { key: 'monthlyRent', label: '家賃', amount: '月 8.5万円', to: '/plan/living' },
+    ]
+    const renderTentative = (props: Partial<ComponentProps<typeof Summary>> = {}) =>
+      render(
+        <MemoryRouter>
+          <Summary
+            step={step()}
+            stepCount={4}
+            currentGross={9000000}
+            base={base}
+            enoughUntil={2029}
+            outlook={flow}
+            countedUntil={null}
+            adultCount={2}
+            allRetired={false}
+            defaults={defaults}
+            {...props}
+          />
+        </MemoryRouter>,
+      )
+
+    it('必要な年収があるとき：「仮の数字で計算すると、」で始め、注の代わりに直す所を並べる。箇条書きは残す', () => {
+      renderTentative()
+      expect(region().querySelector('.tag')?.textContent).toBe('仮')
+      expect(region().querySelector('.summary__sentence')?.textContent).toContain(
+        '仮の数字で計算すると、2030年から年収1,050万円が必要です',
+      )
+      expect(region().textContent).not.toContain('やりたいことを全部')
+      expect(region().textContent).not.toContain('年収：家族の年収の合計')
+      expect(points()[0]).toContain('今の年収 900万円では 150万円足りません')
+      const links = screen.getAllByRole('link')
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['年収900万円', '/plan/income'],
+        ['家賃月 8.5万円', '/plan/living'],
+      ])
+    })
+
+    it('足りるとき：言い切らない。計算が途中の年までなら、その断りは残す', () => {
+      renderTentative({ step: null })
+      expect(region().querySelector('.summary__headline')?.textContent).toBe(
+        '仮仮の数字で計算すると、今の年収 900万円で足ります',
+      )
+      cleanup()
+      renderTentative({ step: null, countedUntil: 2039 })
+      expect(region().querySelector('.summary__headline')?.textContent).toBe(
+        '仮仮の数字で計算すると、2039年までの計算では、今の年収 900万円で足ります。それより先は含まれていません',
+      )
+    })
   })
 })

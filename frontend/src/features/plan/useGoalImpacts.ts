@@ -22,7 +22,7 @@ import type { ComputedImpacts } from './impactText'
 const EMPTY: ComputedImpacts = { source: null, impacts: new Map() }
 
 /**
- * 計画のカードの重さと、その元にした計画。計画は、計算できて保存した物（「計画」の画面の入力の途中の物ではなく、「ながめる」が出している物）を渡す。
+ * 計画のカードの重さと、その元にした計画。計画は、計算できて保存した物（「計画」の画面の入力の途中の物ではなく、「結果」が出している物）を渡す。
  * 入力が契約に反していて計算できないカードは、そのカードだけ出さない（理由はカードの帯の所に出ている）
  */
 export function useGoalImpacts(plan: LifePlan): ComputedImpacts {

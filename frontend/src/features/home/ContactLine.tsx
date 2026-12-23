@@ -1,5 +1,5 @@
 /**
- * 「ながめる」のいちばん下に置く、不具合や気づいたことの知らせ先（T29）。
+ * 「結果」のいちばん下に置く、不具合や気づいたことの知らせ先（T29）。
  * 行き先は公開の側のリポジトリの Issues（`data/app/links.json`）。押すと別のタブで開く（入れた数字は送らない）。
  */
 
@@ -9,9 +9,9 @@ import links from '../../data/app/links.json'
 export function ContactLine() {
   return (
     <p className="home__contact">
-      おかしな動きや気づいたことは、
+      不具合やご意見は、
       <a href={links.issuesUrl} target="_blank" rel="noopener noreferrer">
-        GitHub で知らせてください
+        GitHub でお知らせください
       </a>
     </p>
   )

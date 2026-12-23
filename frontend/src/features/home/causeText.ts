@@ -15,6 +15,14 @@ export const CHANGE_WORDS: Record<CauseChange, string> = {
   less: '減る',
 }
 
+/** 変わり方を理由として続ける形（「返済が終わって 938万円に下がります」） */
+const CHANGE_REASONS: Record<CauseChange, string> = {
+  start: '始まって',
+  end: '終わって',
+  more: '増えて',
+  less: '減って',
+}
+
 /**
  * 名前だけでお金の話だと読める帯の名前の終わり（「車の積立」「車のローンの返済」「保育料」「家賃」など）。
  * これで終わらない名前（「学校（1人目）」「塾」「家族旅行」）は「の費用」を添える。「学校が終わる」だと下校に読めるため（W19）
@@ -75,12 +83,12 @@ export function causeHeading(year: Year): string {
 }
 
 /**
- * 段が下がる理由（「車のローンの返済が」「終わるので」）。概要の 3 つ目の箇条書きで、最後の段が下がるときに使う（D42）。
+ * 段が下がる理由（「車のローンの返済が」「終わって」）。概要の 3 つ目の箇条書きで、最後の段が下がるときに使う（D42）。
  * 主語と動きの 2 つのかたまりで返す（画面はかたまりの間だけで折り返す）。
  * ほかにも下げる理由があれば主語に「など」を添える。理由が無い（上限で切れた）ときは null（金額だけ言う）
  */
 export function fallReason(fall: FallingStep): [string, string] | null {
   if (fall.cause === null) return null
   const more = fall.others > 0 ? 'など' : ''
-  return [`${causeSubject(fall.cause)}${more}が`, `${CHANGE_WORDS[fall.cause.change]}ので`]
+  return [`${causeSubject(fall.cause)}${more}が`, CHANGE_REASONS[fall.cause.change]]
 }

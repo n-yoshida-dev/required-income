@@ -3,7 +3,7 @@
  *
  * - 「本人 [1980] 年」「パートナー [1982] 年 [外す]」「1 人目 [2010] 年 [6] 月 [外す]」。「外す」はその人の行の右端に置く
  * - 欄の読み上げの名前は「本人の生まれ年」のようにする（見える字は「本人」「パートナー」だけ）
- * - 大人が 1 人のときは、本人の行の下に「パートナーを足す」。子は小見出し「子」の下に行を並べ、最後に「子を足す」
+ * - 大人が 1 人のときは、本人の行の下に「パートナーを追加」。子は小見出し「子ども」の下に行を並べ、最後に「子どもを追加」
  * - 働き方・年収などは収入の区分（`IncomeSection.tsx`）、市区町村は暮らしの区分（`LivingSection.tsx`）
  */
 
@@ -89,13 +89,13 @@ export function FamilySection({ editor }: Props) {
               })
             }
           >
-            {PARTNER_NAME}を足す
+            {PARTNER_NAME}を追加
           </button>
         ) : null}
       </div>
 
       <div className="plan__block">
-        <h2 className="plan__subhead">子</h2>
+        <h2 className="plan__subhead">子ども</h2>
         <div className="plan__people">
           {plan.children.map((child, index) => {
             const key = touchedKey('children', child.id, 'birth')
@@ -104,8 +104,8 @@ export function FamilySection({ editor }: Props) {
               <div key={child.id} className="plan__person">
                 <YearMonthField
                   label={order}
-                  labelHidden="の子の生まれ年"
-                  monthLabel={`${order}の子の生まれ月`}
+                  labelHidden="の子どもの生まれ年"
+                  monthLabel={`${order}の子どもの生まれ月`}
                   {...fieldState(editor, key)}
                   value={{ year: child.birthYear, month: child.birthMonth }}
                   minYear={base.year - INPUT_LIMITS.childBirth.yearsBefore}
@@ -125,10 +125,10 @@ export function FamilySection({ editor }: Props) {
                   className="plan__remove"
                   label="外す"
                   confirmLabel="本当に外す"
-                  ariaLabel={`${order}の子を外す`}
-                  confirmAriaLabel={`${order}の子を本当に外す`}
+                  ariaLabel={`${order}の子どもを外す`}
+                  confirmAriaLabel={`${order}の子どもを本当に外す`}
                   onConfirm={() => {
-                    // 子を外すと、その子の子の費用のカードも消える（SPEC §2.1）。カードの印もまとめて外す
+                    // 子を外すと、その子の子どもの費用のカードも消える（SPEC §2.1）。カードの印もまとめて外す
                     const children = plan.children.filter((other) => other.id !== child.id)
                     const goals = syncChildCostGoals({ children, goals: plan.goals }, appDefaults)
                     const removedGoals = plan.goals
@@ -148,7 +148,7 @@ export function FamilySection({ editor }: Props) {
             type="button"
             className="plan__add"
             onClick={() => {
-              // 子を足すと、その子の子の費用のカード（雛形）も付く（SPEC §2.1）
+              // 子どもを足すと、その子の子どもの費用のカード（雛形）も付く（SPEC §2.1）
               const children = [
                 ...plan.children,
                 childTemplate(
@@ -167,7 +167,7 @@ export function FamilySection({ editor }: Props) {
               })
             }}
           >
-            子を足す
+            子どもを追加
           </button>
         </div>
       </div>

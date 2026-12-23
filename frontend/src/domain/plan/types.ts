@@ -61,13 +61,13 @@ export type Adult = {
 
 export type WorkStyle = 'employee' | 'selfEmployed' | 'notWorking'
 
-/** 見込みの年収の段（この年からこの年収） */
+/** 見込み年収の段（この年からこの年収） */
 export type OutlookStep = { year: Year; annualIncome: Yen }
 
 /** 年が明けて、見込みの段から今の年収に移した 1 人ぶん（SPEC §5。`outlookRollover.ts`） */
 export type OutlookMove = { personId: PersonId; annualIncome: Yen }
 
-/** 子 1 人。進路や塾は子の費用のカード（`ChildCostGoal`）が持つ */
+/** 子 1 人。進路や塾は子どもの費用のカード（`ChildCostGoal`）が持つ */
 export type ChildProfile = { id: ChildId; birthYear: Year; birthMonth: Month }
 
 /** 暮らし。生活費は家賃・保育料・教育費を除く */
@@ -101,7 +101,7 @@ type GoalBase = {
 
 /** 積立の型のカードにある項目 */
 type SavingGoalBase = GoalBase & {
-  /** すでに貯まっている額 */
+  /** すでにすでに貯めた額 */
   saved: Yen
 }
 
@@ -118,7 +118,7 @@ export type UniversityGoal = SavingGoalBase & {
    */
   course?: UniversityCourse
   targetAmount: Yen
-  /** 児童手当を大学資金に回すか。回すあいだ、その子の児童手当は子の費用のカードの収入から外れる */
+  /** 児童手当を大学資金に回すか。回すあいだ、その子の児童手当は子どもの費用のカードの収入から外れる */
   allocateChildAllowance: boolean
   /** 置き場。`childNisa`（子の名義の NISA）は前提の利回り、`deposit`（預金）は利回り 0 */
   vehicle: 'childNisa' | 'deposit'
@@ -140,7 +140,7 @@ export type RetirementGoal = SavingGoalBase & {
   vehicle: 'nisa' | 'deposit'
 }
 
-/** 家。帯にするのは T7。`saved` は頭金と諸費用のために貯まっている額 */
+/** 家。帯にするのは T7。`saved` は頭金と諸費用のためにすでに貯めた額 */
 export type HomeGoal = SavingGoalBase & {
   kind: 'home'
   purchaseYear: Year
@@ -168,7 +168,7 @@ export type CarGoal = SavingGoalBase & {
 export type CarPayment = { type: 'cash' } | { type: 'loan'; years: number }
 
 /**
- * 子の費用（子ごと。子を足すと自動で付き、子を外すと消える。T9）。
+ * 子どもの費用（子ごと。子どもを足すと自動で付き、子を外すと消える。T9）。
  * 大学の費用は入れない（大学資金のカードが受け持つ）。児童手当も扱わない（T10）
  */
 export type ChildCostGoal = GoalBase & {
@@ -200,7 +200,7 @@ export type SchoolTypes = { elementary: SchoolType; juniorHigh: SchoolType; high
 export type CramSchool = { fromGrade: number; toGrade: number; monthly: Yen }
 
 /**
- * 子の費用のカードと大学資金のカードが読む制度データ（学習費・大学の学費・保育の無償化・就学支援金・児童手当）。
+ * 子どもの費用のカードと大学資金のカードが読む制度データ（学習費・大学の学費・保育の無償化・就学支援金・児童手当）。
  * `MasterTables` をそのまま渡せる
  */
 export type ChildCostTables = Pick<
@@ -233,7 +233,7 @@ export type NisaLimits = {
   }
 }
 
-/** `evaluate` が読む表：税・社会保険の表と子の費用・大学資金のカードの制度データ（`MasterTables`）に、NISA の上限を足した物 */
+/** `evaluate` が読む表：税・社会保険の表と子どもの費用・大学資金のカードの制度データ（`MasterTables`）に、NISA の上限を足した物 */
 export type PlanTables = HouseholdTaxTables & ChildCostTables & { nisa: NisaLimits }
 
 /**
@@ -263,7 +263,7 @@ export type CustomOnce = {
   amount: Yen
   /** 使う月。この月の前まで積み立てる */
   at: YearMonth
-  /** すでに貯まっている額 */
+  /** すでにすでに貯めた額 */
   saved: Yen
 }
 
@@ -314,11 +314,11 @@ export type BandContext = {
   settings: BandSettings
   /** 子（`LifePlan.children` の順）。子ごとのカードが生まれ年月と、帯の名前に添える子の順を読む */
   children: readonly ChildProfile[]
-  /** 子の費用・大学資金のカードが読む制度データ */
+  /** 子どもの費用・大学資金のカードが読む制度データ */
   tables: ChildCostTables
   /**
    * 児童手当を大学資金に回している子（その子の大学資金のカードがオンで「回す」）。
-   * この子の児童手当は大学資金のカードが `earmarked` で出し、子の費用のカードは収入の帯を出さない（二重に数えない）
+   * この子の児童手当は大学資金のカードが `earmarked` で出し、子どもの費用のカードは収入の帯を出さない（二重に数えない）
    */
   allowanceEarmarked: ReadonlySet<ChildId>
 }
@@ -399,7 +399,7 @@ export type AppDefaults = {
   home: {
     /** 諸費用の率（価格に掛ける） */
     closingCostRate: DefaultValue<Rate>
-    /** 借りる額の目安の倍率（借りる額 ÷ 買う年の見込みの世帯年収）。超えたら知らせる */
+    /** 借入額の目安の倍率（借入額 ÷ 買う年の見込みの世帯年収）。超えたら知らせる */
     loanToIncomeLimit: DefaultValue<number>
   }
   /** 車のカード（SPEC §3.2 の `car`） */
@@ -413,7 +413,7 @@ export type AppDefaults = {
   templates: {
     /** もう 1 人の大人を足すとき。年齢は起点の年で何歳か */
     adult: DefaultValue<{ ageAtBase: number; workStyle: string; annualIncome: Yen }>
-    /** 子を足すとき。起点の年で何歳か（生まれ月は起点の月） */
+    /** 子どもを足すとき。起点の年で何歳か（生まれ月は起点の月） */
     child: DefaultValue<{ ageAtBase: number }>
     /** 自由入力の毎月の支出・収入。起点の月から `years` 年後の 1 月の前まで */
     customMonthly: DefaultValue<{
@@ -424,7 +424,7 @@ export type AppDefaults = {
     }>
     /** 自由入力の一度きりの支出。起点の年から `atYearsLater` 年後の 1 月に使う */
     customOnce: DefaultValue<{ name: string; amount: Yen; atYearsLater: number }>
-    /** 家のカード。起点の年から `purchaseYearsLater` 年後に買う。貯まっている額は 0 で入る */
+    /** 家のカード。起点の年から `purchaseYearsLater` 年後に買う。すでに貯めた額は 0 で入る */
     home: DefaultValue<{
       purchaseYearsLater: number
       price: Yen
@@ -433,7 +433,7 @@ export type AppDefaults = {
       monthlyUpkeep: Yen
     }>
     /**
-     * 車のカード。起点の年から `purchaseYearsLater` 年後に現金で買う。貯まっている額は 0 で入る。
+     * 車のカード。起点の年から `purchaseYearsLater` 年後に現金で買う。すでに貯めた額は 0 で入る。
      * `loanYears` は払い方をローンに替えたときの年数、`replaceEveryYears` は「買い替える」に替えたときにも使う
      */
     car: DefaultValue<{
@@ -444,7 +444,7 @@ export type AppDefaults = {
       loanYears: number
     }>
     /**
-     * 子の費用のカード（子を足すと自動で付く）。進路は `'public'` か `'private'`（JSON では文字列で持ち、`defaults.ts` が確かめる）。
+     * 子どもの費用のカード（子どもを足すと自動で付く）。進路は `'public'` か `'private'`（JSON では文字列で持ち、`defaults.ts` が確かめる）。
      * 習い事・保育は null（統計の平均・保育園に通わない）で入る。`cramSchool` は塾の行を足すときの雛形
      */
     childCost: DefaultValue<{
@@ -517,7 +517,7 @@ export type SampleRetirementGoalSource = {
 }
 
 /**
- * 見本の子の費用のカード。`childId` は見本の子の id。進路は `'public'` か `'private'`。
+ * 見本の子どもの費用のカード。`childId` は見本の子の id。進路は `'public'` か `'private'`。
  * 塾の学年は小 1 = 1 〜 高 3 = 12（起点の年月に依らない）
  */
 export type SampleChildCostGoalSource = {
@@ -596,7 +596,7 @@ export type IncomeLevel = {
 /** 大人ごとの収入の水準。`plan.adults` の順で、全員ぶん持つ */
 export type IncomeLevels = ReadonlyMap<PersonId, IncomeLevel>
 
-/** ある年の要る世帯年収と換算に要る物。`evaluate` が段ごとに作る */
+/** ある年の必要な世帯年収と換算に要る物。`evaluate` が段ごとに作る */
 export type SolveContext = {
   plan: LifePlan
   year: Year
@@ -649,13 +649,13 @@ export type Step = {
   /** 要る手取り（年）。段の中の最大 */
   requiredNet: Yen
   /**
-   * 要る世帯年収（額面）。いちばん稼ぐ大人の収入を動かしても届かないとき null。
+   * 必要な世帯年収（額面）。いちばん稼ぐ大人の収入を動かしても届かないとき null。
    * 見込みで足りない段では、見込みから上へ探した額（等級の段差の手前にある、見込みより低い解は使わない。T36）
    */
   requiredGross: Yen | null
   /**
-   * 要る世帯年収を稼いだときに、要る手取りを払って残る手取り（0 以上。解けない段は 0）。ふつうは探す刻み（1 万円）より小さい。
-   * もう 1 人の収入だけで足りる段などで大きくなり、要る世帯年収 − 要る手取り の全部が税・社会保険ではなくなる（T44）
+   * 必要な世帯年収を稼いだときに、要る手取りを払って残る手取り（0 以上。解けない段は 0）。ふつうは探す刻み（1 万円）より小さい。
+   * もう 1 人の収入だけで足りる段などで大きくなり、必要な世帯年収 − 要る手取り の全部が税・社会保険ではなくなる（T44）
    */
   surplusNet: Yen
   /** 見込みの世帯年収（段の値になった年。段の中の数字はすべてこの年に揃える） */
@@ -667,7 +667,7 @@ export type Step = {
   short: boolean
   /**
    * 見込みの段の切り替わりで、見込みの世帯年収が動いて始まった段か（T41）。`fall` は下がった、`recover` は下がったあとに上がった。ほかは null。
-   * `sameRequired` は要る手取りも要る世帯年収も前の段とほぼ同じ（見込みだけが動いた）
+   * `sameRequired` は要る手取りも必要な世帯年収も前の段とほぼ同じ（見込みだけが動いた）
    */
   expectedChange: ExpectedChange | null
   /** 前の段と比べた理由。金額の大きい順に上限まで。最初の段は空 */
@@ -709,12 +709,12 @@ export type StepConversions = {
   fromYear: Year
   /** 要る手取り − 見込みの手取り（年。今のお金の価値） */
   shortfallNet: Yen
-  /** いちばん稼ぐ大人の本業を上げるなら（年額。会社員は額面、自営業は所得） */
+  /** いちばん稼ぐ大人の本業で補う（年額。会社員は額面、自営業は所得） */
   mainJob: IncomeConversion | null
-  /** いちばん稼ぐ大人の副業なら（月額の所得） */
+  /** いちばん稼ぐ大人の副業で補う（月額の所得） */
   sideJob: IncomeConversion | null
   /**
-   * もう 1 人の大人（いちばん稼ぐ大人でない方。大人の 2 人目とは限らず、本人のこともある。SPEC §0）の本業を上げるなら（年額）。
+   * もう 1 人の大人（いちばん稼ぐ大人でない方。大人の 2 人目とは限らず、本人のこともある。SPEC §0）の本業で補う（年額）。
    * 大人が 1 人、もう 1 人が働いていない・退職したときは null
    */
   otherAdult: IncomeConversion | null
@@ -732,7 +732,7 @@ export type FundPlan = {
   useMonth: YearMonth
   /** 月の利率（前提の利回り（年）を `(1 + r)^(1/12) − 1` に直した物。預金は 0） */
   monthlyRate: number
-  /** 家計から足す月額（1 円未満は切り上げ。児童手当と貯まっている額で届けば 0） */
+  /** 家計からの積立月額（1 円未満は切り上げ。児童手当とすでに貯めた額で届けば 0） */
   householdMonthly: Yen
   /** 児童手当から回す月額の並び（`from` の月から 1 か月ずつ。回さないカードは空） */
   allowanceMonthly: readonly Yen[]
@@ -752,7 +752,7 @@ export type Notice =
   /** いちばん稼ぐ大人の収入を探索の上限まで上げても、要る手取りに届かない段 */
   | { kind: 'unsolvableStep'; fromYear: Year; toYear: Year }
   /**
-   * 大人が全員「働いていない」ので、要る年収を出せない（T43。`unsolvableStep` の代わりに 1 つだけ出す）。
+   * 大人が全員「働いていない」ので、必要な年収を計算できない（T43。`unsolvableStep` の代わりに 1 つだけ出す）。
    * 副業の所得だけで足りている計画と、全員が退職の年齢を過ぎている計画には出さない。
    * `adults` は大人の人数（1 人の世帯に「大人がみな」と言わないため）
    */
@@ -770,7 +770,7 @@ export type Notice =
   | { kind: 'onceGoalSoon'; goalId: GoalId; name: string; monthsLeft: number }
   /** 要る手取りが負の年（収入の帯が支出を上回る） */
   | { kind: 'negativeNeed'; years: Year[] }
-  /** 家の借りる額が、買う年の見込みの世帯年収の目安の倍率を超える（SPEC §3.7）。年収が 0 なら ratio は null */
+  /** 家の借入額が、買う年の見込みの世帯年収の目安の倍率を超える（SPEC §3.7）。年収が 0 なら ratio は null */
   | { kind: 'homeLoanHeavy'; goalId: GoalId; ratio: number | null; limit: number }
   /**
    * 家を買う月まで少ししかないのに、頭金と諸費用がまだ貯まり切っていない
@@ -796,10 +796,10 @@ export type Notice =
       cap: Yen
       holders: number
     }
-  /** 大学資金のカードで、児童手当（と貯まっている額）だけで目標額に届く（家計から足す額は 0） */
+  /** 大学資金のカードで、児童手当（とすでに貯めた額）だけで目標額に届く（家計からの積立額は 0） */
   | { kind: 'allowanceCovers'; goalId: GoalId; withSaved: boolean }
   /**
-   * 大学資金・老後資金を使う月まで少ししかないのに、家計から足す積立が残っている（`homeSavingSoon` と同じ考え方）。
+   * 大学資金・老後資金を使う月まで少ししかないのに、家計からの積立積立が残っている（`homeSavingSoon` と同じ考え方）。
    * 使う時期を動かせるのは老後資金だけなので、`fund` で文を分ける
    */
   | {
@@ -820,7 +820,7 @@ export type Evaluation = {
   /** 今の世帯年収（起点の年の見込み。本業 ＋ 副業の所得） */
   currentGross: Yen
   /**
-   * 次の段：要る世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`Step.short`。手取りで比べる）の、最初の段。
+   * 次の段：必要な世帯年収が今の世帯年収を上回る段か、見込みの収入では足りない段（`Step.short`。手取りで比べる）の、最初の段。
    * 解けない段も入る（T36）。無ければ null
    */
   nextStep: Step | null
@@ -833,19 +833,19 @@ export type Evaluation = {
 // 目標の重さ（SPEC §3.8）
 // ---------------------------------------------------------------------------
 
-/** 段 1 つの要る世帯年収だけ（`evaluate` の `Step` と同じ値。重さの計算は換算・理由・知らせを出さない） */
+/** 段 1 つの必要な世帯年収だけ（`evaluate` の `Step` と同じ値。重さの計算は換算・理由・知らせを出さない） */
 export type StepGross = Pick<Step, 'fromYear' | 'toYear' | 'peakYear' | 'requiredGross'>
 
 /**
- * いちばん高い段の要る世帯年収（今のお金の価値）。
+ * いちばん高い段の必要な世帯年収（今のお金の価値）。
  * `unsolvable`：どこかの段が解けない（解けない段はどの金額より高いとみなす。SPEC §3.9 の「次の段」と同じ扱い）／
- * `noSteps`：階段に出す年が無い（最初に退職する人がすでに退職の年齢）
+ * `noSteps`：表示できる年がありません（最初に退職する人がすでに退職の年齢）
  */
 export type PeakGross =
   { kind: 'solved'; gross: Yen } | { kind: 'unsolvable' } | { kind: 'noSteps' }
 
 /**
- * 目標 1 つの重さ（SPEC §3.8）。そのカードのオン・オフを入れ替えて計算し直した、いちばん高い段の要る世帯年収の差。
+ * 目標 1 つの重さ（SPEC §3.8）。そのカードのオン・オフを入れ替えて計算し直した、いちばん高い段の必要な世帯年収の差。
  * `action` が `remove` ならオンのカードを外したとき、`add` ならオフのカードを入れたとき
  */
 export type GoalImpact = {

@@ -1,18 +1,21 @@
 /**
- * 概要の枠（SPEC §4.1 の 1。D42）。「ながめる」の先頭に、ここだけを「文で読む所」として置き、下の図は図だけで見せる。
+ * 概要の枠（SPEC §4.1 の 1。D42）。「結果」の先頭に、ここだけを「文で読む所」として置き、下の図は図だけで見せる。
  *
- * - 見出しの文：「やりたいことを全部やるには、2029年から年収」→ いちばん大きい字の「948万円」に続けて「が要ります」。右に「あと2年2か月」
+ * - 見出しの文：「やりたいことを全部かなえるには、2029年から年収」→ いちばん大きい字の「948万円」に続けて「が必要です」。右に「あと2年2か月」
  *   （前の部分は入りきる幅では 1 行、入りきらないときだけ文節の切れ目で折り返す。T22）
  * - 「年収」の注を 1 回だけ
  * - 箇条書き 3 つ：今の年収との差と「◯年までは今の年収で足ります」／「◯年に変わること」と、その下に字下げした印付きの理由の行／その先の流れ（いちばん高い段と最後の段）
  *
- * 次の段が無い（どの段も今の年収で足りる）ときは「やりたいことを全部やっても、今の年収 ◯万円で足ります」と注だけ。
+ * 次の段が無い（どの段も今の年収で足りる）ときは「やりたいことを全部かなえても、今の年収 ◯万円で足ります」と注だけ。
  * 階段の終わりより後の目標があるときは言い切らず、「◯年までの計算では、今の年収 ◯万円で足ります。それより先は入っていません」（T43）。
- * 段が 1 つも無い（最初に退職する人がもう退職の年齢）ときは、要る年収を出す年が無いことだけを出す。
+ * 段が 1 つも無い（最初に退職する人がもう退職の年齢）ときは、必要な年収を出す年が無いことだけを出す。
+ * 年収・生活費・家賃のどれかが仮の数字のまま（`defaults`）なら「仮の答え」として見せる（T47・D56）：「仮」の印と「仮の数字で計算すると、」で始め、
+ * 答えを添える字の色にし、注の代わりに、仮のままの数字を直す所の並びを出す。
  * 言葉は `nextStepText.ts` と `causeText.ts`、流れの判定は `domain/plan/stepReading.ts`（画面のファイルと分けて単体テストする）
  */
 
 import { Fragment } from 'react'
+import { Link } from 'react-router'
 import { causeGroups, type StepOutlook } from '../../domain/plan/stepReading'
 import type { Step, Year, YearMonth, Yen } from '../../domain/plan/types'
 import { monthsBetween, startOfYear } from '../../domain/plan/yearMonth'
@@ -20,6 +23,7 @@ import { formatDuration, manNumber } from '../shared/format'
 import { roundMan } from '../shared/displayMan'
 import { NumText } from '../shared/NumText'
 import { causeHeading, causePhraseChunks } from './causeText'
+import type { DefaultInput } from './defaultInputs'
 import {
   enoughLines,
   gapPoint,
@@ -29,12 +33,14 @@ import {
   REQUIRED_VERB,
   requiredLead,
   type Sentence,
-  UNREACHABLE_WORD,
+  TENTATIVE_LEAD,
+  TENTATIVE_NOTE,
+  unsolvedVerb,
 } from './nextStepText'
 
 type Props = {
   step: Step | null
-  /** 段の数。0 なら階段に出す年が無い */
+  /** 段の数。0 なら表示できる年がありません */
   stepCount: number
   currentGross: Yen
   /** 計算の起点（今日の年月）。「あと何年何か月」の基準 */
@@ -49,6 +55,42 @@ type Props = {
   adultCount: number
   /** 大人が全員もう退職の年齢を過ぎているか（`everyoneRetired`）。段が無いときの文に使う */
   allRetired: boolean
+  /** 仮の数字のままの入力（`defaultInputs`）。1 つでもあれば「仮の答え」として見せる */
+  defaults: readonly DefaultInput[]
+}
+
+/** 仮の答えの頭：「仮」の印と「仮の数字で計算すると、」 */
+function TentativeLead() {
+  return (
+    <span className="summary__line summary__tentative-lead">
+      <span className="tag" aria-hidden="true">
+        仮
+      </span>
+      {TENTATIVE_LEAD}
+    </span>
+  )
+}
+
+/** 仮の数字のままの入力の並び。押すと「計画」のその区分へ */
+function DefaultRows({ defaults }: { defaults: readonly DefaultInput[] }) {
+  return (
+    <div className="summary__defaults">
+      <p className="summary__note">{TENTATIVE_NOTE}</p>
+      <ul aria-label="仮の数字のままの項目">
+        {defaults.map((input) => (
+          <li key={input.key}>
+            <Link className="summary__default" to={input.to}>
+              <span className="summary__default-name">{input.label}</span>
+              <span className="summary__default-amount">
+                <NumText text={input.amount} />
+              </span>
+              <span className="summary__default-go" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 /** 「年収」の注（小さい字）。文ごとのかたまりにして、かたまりの間だけで折り返す */
@@ -103,7 +145,9 @@ export function Summary({
   countedUntil,
   adultCount,
   allRetired,
+  defaults,
 }: Props) {
+  const tentative = defaults.length > 0
   if (stepCount === 0) {
     return (
       <section className="summary" aria-label="概要">
@@ -115,15 +159,19 @@ export function Summary({
   if (step === null) {
     const [first, second, third] = enoughLines(roundMan(currentGross), countedUntil)
     return (
-      <section className="summary" aria-label="概要">
+      <section className={tentative ? 'summary is-tentative' : 'summary'} aria-label="概要">
         <p className="summary__headline">
-          <span className="summary__line">{first}</span>
+          {tentative ? <TentativeLead /> : null}
+          {/* 仮の答えでは「全部かなえても」と言い切らない。「◯年までの計算では」は範囲の断りなので残す */}
+          {tentative && countedUntil === null ? null : (
+            <span className="summary__line">{first}</span>
+          )}
           <span className="summary__line summary__enough-amount">
             <NumText text={second} />
           </span>
           {third === undefined ? null : <span className="summary__line">{third}</span>}
         </p>
-        <IncomeNote />
+        {tentative ? <DefaultRows defaults={defaults} /> : <IncomeNote />}
       </section>
     )
   }
@@ -132,10 +180,10 @@ export function Summary({
   // 今年から始まる段は、文の「2026年から」と同じことを言うので、右の「あと◯年◯か月」は出さない（PR #99 の見た目の点検）
   const when = monthsLeft > 0 ? `あと${formatDuration(monthsLeft)}` : null
   const reachable = step.requiredGross !== null
-  const amount = step.requiredGross === null ? UNREACHABLE_WORD : manNumber(step.requiredGross)
+  const amount = step.requiredGross === null ? unsolvedVerb(false) : manNumber(step.requiredGross)
   const long = amount.replace(/,/g, '').length >= LONG_AMOUNT_LENGTH
   const causes = causeGroups(step.causes).flatMap((group) => group.causes)
-  // 見込みの年収が今より下がって届かない段は、見込みと比べる（今の年収と比べると足りているように読めるため。T36）
+  // 見込み年収が今より下がって届かない段は、見込みと比べる（今の年収と比べると足りているように読めるため。T36）
   const fallingShort = step.short && step.expectedGross < currentGross
   const gap = gapPoint(
     roundMan(currentGross),
@@ -144,17 +192,23 @@ export function Summary({
     fallingShort ? roundMan(step.expectedGross) : null,
   )
   const flow = outlookText(outlook)
+  const lead = requiredLead(step.fromYear, reachable)
+  const frame = ['summary', long ? 'is-long' : '', tentative ? 'is-tentative' : '']
+    .filter(Boolean)
+    .join(' ')
 
   return (
-    <section className={long ? 'summary is-long' : 'summary'} aria-label="概要">
-      {/* 見出しの文：前の部分 → 大きい金額 → 「が要ります」で 1 つの文として読む（W19）。
+    <section className={frame} aria-label="概要">
+      {/* 見出しの文：前の部分 → 大きい金額 → 「が必要です」で 1 つの文として読む（W19）。
           前の部分は入りきる幅では 1 行、入りきらないときだけ文節の切れ目で折り返す（T22） */}
       <p className="summary__sentence">
+        {tentative ? <TentativeLead /> : null}
         <span className="summary__lead">
-          <Phrases chunks={requiredLead(step.fromYear, reachable)} plain />
+          {/* 仮の答えでは、頭の「やりたいことを全部かなえるには、」を「仮の数字で計算すると、」に替える */}
+          <Phrases chunks={tentative ? lead.slice(1) : lead} plain />
         </span>
         <span className="summary__main">
-          {/* 金額と「が要ります」は同じ行に続けて読む。入りきらないときだけ「が要ります」が次の行に落ちる */}
+          {/* 金額と「が必要です」は同じ行に続けて読む。入りきらないときだけ「が必要です」が次の行に落ちる */}
           <span className="summary__claim">
             {step.requiredGross === null ? (
               <span className="summary__amount">{amount}</span>
@@ -175,7 +229,8 @@ export function Summary({
           )}
         </span>
       </p>
-      <IncomeNote />
+      {/* 直す所を先に置く。箇条書き（今の年収との差・見込み年収が下がる年）は、仮の答えでも読めるように残す */}
+      {tentative ? <DefaultRows defaults={defaults} /> : <IncomeNote />}
       <ul className="summary__points">
         <li>
           <Said sentences={gap} />

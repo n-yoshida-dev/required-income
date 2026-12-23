@@ -1,9 +1,9 @@
 /**
- * 段ごとの要る世帯年収と、埋め方の換算（SPEC §3.6）。
+ * 段ごとの必要な世帯年収と、埋め方の換算（SPEC §3.6）。
  *
- * - **要る世帯年収** ＝ ほかの大人の見込み ＋ 「いちばん稼ぐ大人」の本業を動かして、世帯の手取りが要る手取りにちょうど届く額
+ * - **必要な世帯年収** ＝ ほかの大人の見込み ＋ 「いちばん稼ぐ大人」の本業を動かして、世帯の手取りが要る手取りにちょうど届く額
  *   （会社員は給与の額面、自営業は所得を動かす）
- * - **埋め方の換算**：本業を上げるなら年いくら／副業なら所得で月いくら／もう 1 人の大人の本業を上げるなら年いくら。
+ * - **埋め方の換算**：本業で補う年いくら／副業で補う所得で月いくら／もう 1 人の大人の本業で補う年いくら。
  *   同じ探索を、動かす物だけ替えて回す。アプリはどれかを勧めない（D31）
  *
  * 探し方は `tax/requiredGross.ts` と同じ：二分探索で当たりを付け、社会保険の等級や国保の軽減の段差に備えて解の下を一定の幅だけ総当たりする。
@@ -26,9 +26,9 @@ import type {
   Yen,
 } from './types'
 
-/** 要る世帯年収の答え */
+/** 必要な世帯年収の答え */
 export type RequiredGrossResult = {
-  /** 要る世帯年収（その年の円） */
+  /** 必要な世帯年収（その年の円） */
   gross: Yen
   /** 本業を動かした大人と、その本業の額。動かせる大人がいなかったときは null */
   mover: { personId: PersonId; main: Yen } | null
@@ -37,7 +37,7 @@ export type RequiredGrossResult = {
 }
 
 /**
- * 段 1 つの要る世帯年収を解く関数の形（`requiredHouseholdGross` と同じ）。
+ * 段 1 つの必要な世帯年収を解く関数の形（`requiredHouseholdGross` と同じ）。
  * 目標の重さ（`impact.ts`）が、換算の入力が同じ段の答えを使い回す関数に差し替える
  */
 export type GrossSolver = (ctx: SolveContext, targetNet: Yen) => RequiredGrossResult | null
@@ -122,7 +122,7 @@ export function topEarner(ctx: Pick<SolveContext, 'plan' | 'year' | 'expected'>)
  *
  * 社会保険の等級の段差の手前では、額面が上がると手取りが下がることがある（例：371 万円で届き、372 万円で届かない）。
  * 0 から探した答えが見込みの本業より低いのに、見込みの手取りが要る手取りに届かないときは、見込みから上へ探し直す（T36）。
- * 見込みから上げる人にとって、見込みより低い答えは「要る年収」にならないため（図で足りない段なのに見込みの線より低く出るのも防ぐ）
+ * 見込みから上げる人にとって、見込みより低い答えは「必要な年収」にならないため（図で足りない段なのに見込みの線より低く出るのも防ぐ）
  */
 export function requiredHouseholdGross(
   ctx: SolveContext,
@@ -169,7 +169,7 @@ export function incomeConversions(
     return { mainJob: null, sideJob: null, otherAdult: null }
   }
 
-  // 本業：要る世帯年収の答えが今の見込み以上なら、そのまま使う。下回る（段差の手前に解がある）ときだけ今から上へ探し直す
+  // 本業：必要な世帯年収の答えが今の見込み以上なら、そのまま使う。下回る（段差の手前に解がある）ときだけ今から上へ探し直す
   const currentMain = mainOf(ctx.expected, top.id)
   const reused =
     required?.mover?.personId === top.id && required.mover.main >= currentMain

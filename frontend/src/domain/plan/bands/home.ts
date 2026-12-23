@@ -4,8 +4,8 @@
  * 買う月は `purchaseMonthOf` が決める（SPEC §2.1。先の年は 1 月、今年と過去の年は 12 月）。
  *
  * - 「頭金と諸費用の積立」`saving`：起点から買う月の前まで（預金。利回りなし）。
- *   （頭金 ＋ 諸費用 − すでに貯まっている額）を残りの月で割り、1 円未満は切り上げる（自由入力の一度きりと同じ）
- * - 「返済」`payment`：買う月から `loanYears` 年のあいだ。借りる額は 価格 − 頭金。月額は `monthlyLoanPayment`（物価を掛けない。D11・D12）
+ *   （頭金 ＋ 諸費用 − すでにすでに貯めた額）を残りの月で割り、1 円未満は切り上げる（自由入力の一度きりと同じ）
+ * - 「返済」`payment`：買う月から `loanYears` 年のあいだ。借入額は 価格 − 頭金。月額は `monthlyLoanPayment`（物価を掛けない。D11・D12）
  * - 「修繕と税」`payment`：買う月から「ずっと」の終わりまで。物価を掛ける（SPEC §3.4 の維持費）
  *
  * 買う月が起点の月以前（起点の年より前に買った）なら、積立の帯は出さない。返済の帯は買う月から数え
@@ -39,7 +39,7 @@ export function homeAlreadyBought(goal: Pick<HomeGoal, 'purchaseYear'>, base: Ye
   return compareYearMonth(homePurchaseMonth(goal, base), base) <= 0
 }
 
-/** 借りる額（価格 − 頭金） */
+/** 借入額（価格 − 頭金） */
 export function homeLoanPrincipal(goal: Pick<HomeGoal, 'price' | 'downPayment'>): Yen {
   return goal.price - goal.downPayment
 }
@@ -60,7 +60,7 @@ export function assertHomeGoal(goal: HomeGoal): void {
   assertNonNegativeYen(goal.price, '家の価格')
   assertNonNegativeYen(goal.downPayment, '家の頭金')
   assertNonNegativeYen(goal.monthlyUpkeep, '家の毎月の維持費')
-  assertNonNegativeYen(goal.saved, '家の貯まっている額')
+  assertNonNegativeYen(goal.saved, '家のすでに貯めた額')
   if (goal.downPayment > goal.price) {
     throw new RangeError(`家の頭金（${goal.downPayment}）が価格（${goal.price}）を超えています`)
   }
@@ -82,7 +82,7 @@ export function homeBands(goal: HomeGoal, ctx: BandContext): Band[] {
   const purchase = homePurchaseMonth(goal, ctx.base)
   const bands: Band[] = []
 
-  // 頭金と諸費用の積立：買う月まで月がある時だけ。貯まっている額で足りていれば 0 円の帯（足りていることが読める）
+  // 頭金と諸費用の積立：買う月まで月がある時だけ。すでに貯めた額で足りていれば 0 円の帯（足りていることが読める）
   const months = monthsBetween(ctx.base, purchase)
   if (months > 0) {
     const shortfall = Math.max(0, homeUpfrontCost(goal, closingCostRate) - goal.saved)
@@ -98,7 +98,7 @@ export function homeBands(goal: HomeGoal, ctx: BandContext): Band[] {
     )
   }
 
-  // 返済：借りる額が 0（頭金で全額払う）なら出さない。金利は前提の値で、物価は掛けない
+  // 返済：借入額が 0（頭金で全額払う）なら出さない。金利は前提の値で、物価は掛けない
   const principal = homeLoanPrincipal(goal)
   if (principal > 0) {
     bands.push(

@@ -37,7 +37,7 @@ function memoryStorage(initial: Record<string, string> = {}): PlanStorageV2 & Pl
 
 const today = yearMonth(2026, 11)
 
-/** 見本の子（child-1・child-2）の子の費用のカードの雛形（T9） */
+/** 見本の子（child-1・child-2）の子どもの費用のカードの雛形（T9） */
 const childCards = (): Goal[] => [
   childCostGoalTemplate(appDefaults, 'child-1'),
   childCostGoalTemplate(appDefaults, 'child-2'),
@@ -103,7 +103,7 @@ describe('openPlanSession', () => {
 })
 
 describe('案内の進み具合（T21）', () => {
-  it('自分の数字にすると案内が始まり、保存して開き直すと家族から始まる', () => {
+  it('自分の数字で試すと案内が始まり、保存して開き直すと家族から始まる', () => {
     const storage = memoryStorage()
     const own = startOwnPlan(openPlanSession(storage, today))
     expect(own.guide).toEqual({ done: [] })
@@ -227,7 +227,7 @@ describe('openAndEvaluate', () => {
     const { session, result } = openAndEvaluate(storage, today)
     expect(session.origin).toBe('saved')
     expect(session.storageProblem).toBeNull()
-    // T9 より前の保存（子の費用のカードが無い）は、開くと子の数だけ雛形のカードが付く
+    // T9 より前の保存（子どもの費用のカードが無い）は、開くと子の数だけ雛形のカードが付く
     expect(session.plan.goals).toEqual([car, ...childCards()])
     expect(session.touched).toEqual(['goals.goal-wagon.payment'])
     const labels = result.ok ? result.evaluation.bands.map((b) => b.label) : []
@@ -262,7 +262,7 @@ describe('openAndEvaluate', () => {
     expect(result.ok && result.evaluation.bands.some((b) => b.label === '返済')).toBe(true)
   })
 
-  it('子の費用のカードを含む保存は、そのまま開いて計算する（カードを足し直さない。T9）', () => {
+  it('子どもの費用のカードを含む保存は、そのまま開いて計算する（カードを足し直さない。T9）', () => {
     const storage = memoryStorage()
     const own = startOwnPlan(openPlanSession(storage, today)).plan
     const [first, second] = childCards()
@@ -377,7 +377,7 @@ describe('startOwnPlan（T6）', () => {
     expect(own.origin).toBe('saved')
     expect(own.touched).toEqual([])
     expect(own.storageProblem).toBeNull()
-    // 子の費用のカードは子ごとに付く物なので、見本の子の数だけ雛形のカード（すべて公立・塾なし）で付く（T9）
+    // 子どもの費用のカードは子ごとに付く物なので、見本の子の数だけ雛形のカード（すべて公立・塾なし）で付く（T9）
     expect(own.plan.goals).toEqual(childCards())
     expect(own.plan.adults).toEqual(sample.plan.adults)
     expect(own.plan.children).toEqual(sample.plan.children)

@@ -5,7 +5,7 @@
  * 引数で受け取り、ここには数値を書かない。
  * JSON は文字列の選択肢を生の形で持ち、年月は起点からの相対（「起点の年で何歳」「起点の年から何年後の 1 月」）で持つ。
  * ここで確かめて、起点から実際の年月を出し、`LifePlan` に直す（いつ開いても同じ形の階段が出る）。
- * 見本のカードは自由入力と家（T7）と車（T8）と子の費用（T9）と大学資金・老後資金（T10）。
+ * 見本のカードは自由入力と家（T7）と車（T8）と子どもの費用（T9）と大学資金・老後資金（T10）。
  */
 
 import type {
@@ -133,7 +133,7 @@ function toRetirementVehicle(value: string): RetirementGoal['vehicle'] {
   return value
 }
 
-/** JSON の子の費用のカードを `ChildCostGoal` に直す。進路が選択肢に無ければ投げる。金額と学年の契約は帯にするとき（`childCostBands`）に確かめる */
+/** JSON の子どもの費用のカードを `ChildCostGoal` に直す。進路が選択肢に無ければ投げる。金額と学年の契約は帯にするとき（`childCostBands`）に確かめる */
 function toChildCostGoal(source: SampleChildCostGoalSource): ChildCostGoal {
   return {
     id: source.id,
@@ -324,7 +324,7 @@ export function adultTemplate(defaults: AppDefaults, base: YearMonth, id: string
   }
 }
 
-/** 子を足すときの雛形。生まれ月は起点の月 */
+/** 子どもを足すときの雛形。生まれ月は起点の月 */
 export function childTemplate(defaults: AppDefaults, base: YearMonth, id: string): ChildProfile {
   return {
     id,
@@ -369,7 +369,7 @@ export function customGoalTemplate(
   }
 }
 
-/** 家のカードを足すときの雛形。オンで入り、貯まっている額は 0 */
+/** 家のカードを足すときの雛形。オンで入り、すでに貯めた額は 0 */
 export function homeGoalTemplate(defaults: AppDefaults, base: YearMonth, id: string): HomeGoal {
   const home = defaults.templates.home.value
   return {
@@ -385,7 +385,7 @@ export function homeGoalTemplate(defaults: AppDefaults, base: YearMonth, id: str
   }
 }
 
-/** 車のカードを足すときの雛形。オンで入り、現金で買い、貯まっている額は 0 */
+/** 車のカードを足すときの雛形。オンで入り、現金で買い、すでに貯めた額は 0 */
 export function carGoalTemplate(defaults: AppDefaults, base: YearMonth, id: string): CarGoal {
   const car = defaults.templates.car.value
   return {
@@ -433,14 +433,14 @@ export function changeCarReplacement(
 }
 
 /**
- * 子の費用のカードの id。子の id から決める（子ごとに 1 枚なので重ならない。`goal-1` のような番号の id とも重ならない）。
+ * 子どもの費用のカードの id。子の id から決める（子ごとに 1 枚なので重ならない。`goal-1` のような番号の id とも重ならない）。
  * domain は乱数も画面の番号付けも使わないので、保存を開いたときに足すカードもここで同じ id になる
  */
 export function childCostGoalId(childId: string): string {
   return `childcost-${childId}`
 }
 
-/** 子の費用のカードの雛形（SPEC §2.1 の既定：すべて公立、塾なし、習い事は統計の平均、保育なし）。オンで入る */
+/** 子どもの費用のカードの雛形（SPEC §2.1 の初期値：すべて公立、塾なし、習い事は統計の平均、保育なし）。オンで入る */
 export function childCostGoalTemplate(defaults: AppDefaults, childId: string): ChildCostGoal {
   const template = defaults.templates.childCost.value
   return {
@@ -461,7 +461,7 @@ export function cramSchoolTemplate(defaults: AppDefaults): CramSchool {
 }
 
 /**
- * 大学資金のカードの目標額の既定：`course`（私立文系など）の修業年限ぶん（初年度の納付金 ＋ 2 年目からの年額 ×（年限 − 1））。
+ * 大学資金のカードの目標額の初期値：`course`（私立文系など）の修業年限ぶん（初年度の納付金 ＋ 2 年目からの年額 ×（年限 − 1））。
  * 数値は `data/education/university-cost.json`（引数の表）から取り、既定値の JSON に写さない（SPEC §2.1・§8 の 4）。
  * `course` が表に無ければ投げる
  */
@@ -492,9 +492,9 @@ export function universityCourseTarget(
 }
 
 /**
- * 大学資金のカードを足すときの雛形（SPEC §2.1 の既定：児童手当を回す、子の名義の NISA、
+ * 大学資金のカードを足すときの雛形（SPEC §2.1 の初期値：児童手当を回す、子の名義の NISA、
  * 進路は既定値の進路（私立理系。D37）で、目標額はその進路の 4 年ぶんを 1 万円単位に丸めた額）。
- * 子ごとに 1 枚まで（`expandPlan` が確かめる）。オンで入り、貯まっている額は 0
+ * 子ごとに 1 枚まで（`expandPlan` が確かめる）。オンで入り、すでに貯めた額は 0
  */
 export function universityGoalTemplate(
   defaults: AppDefaults,
@@ -540,8 +540,8 @@ function toUniversityCourse(value: string): UniversityCourse {
 }
 
 /**
- * 老後資金のカードを足すときの雛形（SPEC §2.1 の既定：期限は年上の大人が退職する年、NISA、目標額はアプリの既定値 ★）。
- * オンで入り、貯まっている額は 0
+ * 老後資金のカードを足すときの雛形（SPEC §2.1 の初期値：期限は年上の大人が退職する年、NISA、目標額はアプリの既定値 ★）。
+ * オンで入り、すでに貯めた額は 0
  */
 export function retirementGoalTemplate(
   defaults: AppDefaults,
@@ -560,7 +560,7 @@ export function retirementGoalTemplate(
   }
 }
 
-/** 老後資金のカードの期限の既定：年上の大人が退職する年 */
+/** 老後資金のカードの期限の初期値：年上の大人が退職する年 */
 export function defaultRetirementYear(
   adults: readonly Pick<Adult, 'birthYear' | 'retirementAge'>[],
 ): Year {
@@ -575,14 +575,14 @@ export function defaultRetirementYear(
 }
 
 /**
- * 子ごとのカードを子と揃える（SPEC §2.1「子ごと。子を足すと自動で付く」）。
+ * 子ごとのカードを子と揃える（SPEC §2.1「子ごと。子どもを足すと自動で付く」）。
  *
- * - 子の費用のカードの無い子には雛形のカードを末尾に足す（子の順）
+ * - 子どもの費用のカードの無い子には雛形のカードを末尾に足す（子の順）
  * - 子のいないカード（子を外した後）は外す。大学資金のカードも外す（T10。大学資金のカードは自動では付かない）
- * - 同じ子に 2 枚あれば、先の 1 枚だけを残す（子の費用・大学資金のどちらも）
+ * - 同じ子に 2 枚あれば、先の 1 枚だけを残す（子どもの費用・大学資金のどちらも）
  *
  * 揃っていれば同じ配列を返す（画面が「変わったか」を比べられるように）。
- * 子を足す・外すとき、「自分の数字にする」で始めるとき、保存を開くとき（T9 より前の保存には子の費用のカードが無い）に呼ぶ
+ * 子どもを足す・外すとき、「自分の数字で試す」で始めるとき、保存を開くとき（T9 より前の保存には子どもの費用のカードが無い）に呼ぶ
  */
 export function syncChildCostGoals(
   plan: Pick<LifePlan, 'children' | 'goals'>,

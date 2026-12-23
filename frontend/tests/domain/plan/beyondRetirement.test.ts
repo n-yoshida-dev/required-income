@@ -204,7 +204,7 @@ describe('階段の終わりより後に始まる・使う目標（beyondRetirem
     expect(beyondWith(50)).toEqual([['old', 2039, true]])
   })
 
-  it('子の費用・大学資金：子が高校を出る前に階段が終わるなら知らせる', () => {
+  it('子どもの費用・大学資金：子が高校を出る前に階段が終わるなら知らせる', () => {
     expect(beyondOf(early([childCost, university], { children: [child] }))).toEqual([
       ['child', 2039, true],
       ['univ', 2039, true],

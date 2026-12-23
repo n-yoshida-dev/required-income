@@ -1,12 +1,12 @@
 /**
  * 見直す（`/#/review`。SPEC §4.3）。今の計画の写し（案）を作り、その上で目標を外す・ずらす・副業を足す、を試す。
  *
- * - 案はこの画面の中だけで持つ。「この案にする」を押すまで保存しない。ほかのタブへ移る・再読み込みすると、画面ごと消えて捨てられる
+ * - 案はこの画面の中だけで持つ。「この内容を計画に反映」を押すまで保存しない。ほかのタブへ移る・再読み込みすると、画面ごと消えて捨てられる
  * - 動かすたびに案を計算し直し（`evaluate`）、階段と数字がその場で変わる。計算は `useDeferredValue` で後に回し、押す操作の反応を止めない
- * - 上に留める所：数字 2 つ（次の段・いちばん高い段）・階段（今の計画の薄い線と案）・「元に戻す」「この案にする」。
+ * - 上に留める所：答え 1 つ（必要な年収がいちばん多い年の額）・階段（今の計画の薄い線と案）・「元に戻す」「この内容を計画に反映」。
  *   下の欄を動かしている間も見える。高さは状態で伸び縮みしない（押した欄の位置が動かない）。段の内訳・知らせ・結果の知らせは流れる所に出す
- * - 見本の世帯のままなら、動かして試せるが保存はできないので、「この案にする」の代わりに「自分の数字にする」を出す
- * - 自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、案を作らず「ながめる」と同じ 1 文とボタン 1 つだけ（`homeStart.ts`）
+ * - 見本の世帯のままなら、動かして試せるが保存はできないので、「この内容を計画に反映」の代わりに「自分の数字で試す」を出す
+ * - 自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、案を作らず「結果」と同じ 1 文とボタン 1 つだけ（`homeStart.ts`）
  * - アプリはどれかを勧めない（D31）。動かした結果を見せるだけ
  */
 
@@ -30,17 +30,19 @@ import { noWorkerIn } from '../../domain/plan/stepReading'
 import type { LifePlan } from '../../domain/plan/types'
 import { homeStart } from '../home/homeStart'
 import { HomeStartPanel } from '../home/HomeStartPanel'
+import { defaultInputs } from '../home/defaultInputs'
 import { StepBreakdown } from '../home/StepBreakdown'
 import { unsolvedWord } from '../home/nextStepText'
 import { noticeLines } from '../home/noticeText'
-import { manNumber } from '../shared/format'
 import { ownerNames } from '../shared/goalNames'
+import { NumText } from '../shared/NumText'
 import { SAVE_FAILED_LEAD } from '../shared/saveFailedText'
 import { StairsChart } from '../shared/StairsChart'
 import { StartOwnButton, StorageProblemAlert } from '../shared/StartOwn'
 import { ReviewControls } from './ReviewControls'
 import { reviewChanges, reviewTouched } from './reviewDraft'
-import { reviewSummary, type SummaryRow, type StepView } from './reviewSummary'
+import { reviewSummary, type ReviewAnswer } from './reviewSummary'
+import { answerText, changeText } from './reviewText'
 
 type Props = {
   /** 今の計画（最後に計算できて保存した物） */
@@ -59,18 +61,18 @@ type Props = {
 
 /**
  * 見直すの画面。自分の計画で、入力の途中か、働く大人がいないか、自分で足した目標がまだ無いときは、案を作らずに今やること 1 つだけを出す
- * （「ながめる」と同じ決め方。見本の値が残った途中の計画の数字を、答えのように見せないため。D49 と同じ理由）
+ * （「結果」と同じ決め方。見本の値が残った途中の計画の数字を、答えのように見せないため。D49 と同じ理由）
  */
 export function ReviewPage(props: Props) {
   const { session, result, outlookMoved } = props
-  // 計算できない計画は、先に誤りを知らせる（「ながめる」と同じ）
+  // 計算できない計画は、先に誤りを知らせる（「結果」と同じ）
   const start = result.ok
     ? homeStart(session.origin, session.plan.goals, session.guide, result.evaluation.notices)
     : null
   if (start === null) return <ReviewBoard {...props} />
   return (
     <div className="review">
-      <h1 className="visually-hidden">見直す</h1>
+      <h1 className="visually-hidden">試算</h1>
       <StorageProblemAlert className="review__alert" storageProblem={session.storageProblem} />
       {outlookMoved}
       <HomeStartPanel start={start} />
@@ -83,7 +85,7 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
   const navigate = useNavigate()
   const base = session.plan
   const [draft, setDraft] = useState<LifePlan>(base)
-  // 「この案にする」を押した結果。案を動かしたら消す
+  // 「この内容を計画に反映」を押した結果。案を動かしたら消す
   const [outcome, setOutcome] = useState<AdoptResult | null>(null)
   // 内訳を出している段（段の始まりの年で覚える。案を動かして段が変わったら閉じる）
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
@@ -102,6 +104,8 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
     return () => onDraftChange(false)
   }, [changed, onDraftChange])
   const isSample = session.origin === 'sample'
+  // 年収・生活費・家賃のどれかが仮の数字のままなら、「結果」と同じく仮の答えとして見せる（T47・T49）
+  const tentative = defaultInputs(session.origin, base, session.touched).length > 0
   // 今の計画にした直後（案が今の計画と同じあいだ）は、押したボタンの所に結果を出す（留めた所の高さを変えない）
   const adopted = outcome?.ok === true && !changed
 
@@ -131,27 +135,27 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
   const plotMessage = !result.ok
     ? `今の計画を計算できません：${result.message}`
     : !draftResult.ok
-      ? `この案は計算できません：${draftResult.message}`
+      ? `この内容では計算できません：${draftResult.message}`
       : steps.length === 0
-        ? '階段に出す年が無い'
+        ? '表示できる年がありません'
         : null
 
   return (
     <div className="review">
-      <h1 className="visually-hidden">見直す</h1>
+      <h1 className="visually-hidden">試算</h1>
 
       <StorageProblemAlert className="review__alert" storageProblem={session.storageProblem} />
       {outlookMoved}
 
-      <div className="review__head" ref={headRef}>
+      <div className={tentative ? 'review__head is-tentative' : 'review__head'} ref={headRef}>
         {result.ok && draftResult.ok ? (
-          <Summary {...reviewSummary(result.evaluation, draftResult.evaluation)} />
+          <Summary answer={reviewSummary(result.evaluation, draftResult.evaluation)} />
         ) : (
           <div className="review__summary" aria-hidden="true" />
         )}
 
         {plotMessage === null ? (
-          <section className="review__plot" aria-label="階段">
+          <section className="review__plot" aria-label="グラフ">
             <StairsChart
               steps={steps}
               compare={result.ok ? result.evaluation.steps : []}
@@ -169,7 +173,7 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
             {result.ok ? null : (
               <>
                 {' '}
-                <Link to="/plan">計画を直す</Link>
+                <Link to="/plan">計画を修正する</Link>
               </>
             )}
           </p>
@@ -177,6 +181,11 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
 
         <div className="review__actions">
           {isSample ? <span className="tag">見本</span> : null}
+          {tentative ? (
+            <span className="tag">
+              仮<span className="visually-hidden">の数字で計算しています</span>
+            </span>
+          ) : null}
           <button type="button" className="review__reset" disabled={!changed} onClick={reset}>
             元に戻す
           </button>
@@ -185,7 +194,7 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
               className="review__adopt"
               storageProblem={session.storageProblem}
               onStart={() => {
-                // 「ながめる」と同じく、計画の切り替えと移動を同じ transition で描く
+                // 「結果」と同じく、計画の切り替えと移動を同じ transition で描く
                 startTransition(() => {
                   onStartOwn()
                   void navigate('/plan')
@@ -199,15 +208,15 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
               disabled={!changed || !draftResult.ok}
               onClick={adopt}
             >
-              {adopted ? '今の計画にしました' : 'この案にする'}
+              {adopted ? '計画に反映しました' : 'この内容を計画に反映'}
             </button>
           )}
         </div>
       </div>
 
-      {/* 結果の知らせ（読み上げ用。見た目はボタンの言葉が「今の計画にしました」に替わる） */}
+      {/* 結果の知らせ（読み上げ用。見た目はボタンの言葉が「計画に反映しました」に替わる） */}
       <p className="visually-hidden" role="status">
-        {adopted ? '今の計画にしました' : ''}
+        {adopted ? '計画に反映しました' : ''}
       </p>
       {outcome?.ok === true && !outcome.saved ? (
         <p className="review__alert" role="alert">
@@ -216,7 +225,7 @@ function ReviewBoard({ session, result, outlookMoved, onAdopt, onDraftChange, on
       ) : null}
       {outcome?.ok === false ? (
         <p className="review__alert" role="alert">
-          今の計画にできませんでした：{outcome.message}
+          計画に反映できませんでした：{outcome.message}
         </p>
       ) : null}
 
@@ -282,69 +291,52 @@ function evaluateDraft(plan: LifePlan): EvaluationResult {
   }
 }
 
-/** 次の段といちばん高い段の、今の計画からの変わり方 */
-function Summary({ next, highest }: { next: SummaryRow; highest: SummaryRow }) {
-  return (
-    <dl className="review__summary">
-      <SummaryItem name="次の段" row={next} />
-      <SummaryItem name="いちばん高い段" row={highest} />
-    </dl>
-  )
-}
-
 /**
- * 1 つの段：案の金額 → 案の年 → 差（「−61万円」）か、差を出せないときの今の計画の値（「前は 2029年から 948万円」）。
- * 差は、今の計画と同じ年から始まる段どうしで、どちらも解けているときだけ（`reviewSummary.ts`）
+ * 答え 1 つを文で読む所（T49）：いつ → 年収がいくら → 今の計画からの変わり方。
+ * 変わり方は、差（「40万円 下がりました」）か、差を出せないときの今の計画の値（「前は 2029〜2031年 948万円」）のどちらか一方（`reviewSummary.ts`）
  */
-function SummaryItem({ name, row }: { name: string; row: SummaryRow }) {
-  const { after, delta, previous } = row
+function Summary({ answer }: { answer: ReviewAnswer }) {
+  const text = answerText(answer)
+  const { delta, previous } = answer.highest
+  const change = delta === null ? null : changeText(delta)
   return (
-    <div className="review__figure">
-      <dt>{name}</dt>
-      <dd>
-        <span className="review__amount">
-          <AmountText view={after} />
-        </span>
-        <span className="review__when">{whenText(after)}</span>
-        {/* 差と「前は …」はどちらか一方だけ。同じ場所（2 行ぶんの高さを先に取ってある）に出す */}
-        {delta !== null && delta !== 0 ? (
-          <span className="review__delta">
-            <span className="visually-hidden">今の計画より</span>
-            <span className="num">{manNumber(delta, { signed: true })}</span>万円
+    <section className="review__summary" aria-label="必要な年収">
+      {text === null ? (
+        <p className="review__lead">表示できる年がありません</p>
+      ) : (
+        <p className="review__answer">
+          <span className="review__lead">
+            <NumText text={text.lead} />
           </span>
-        ) : (
-          <span className="review__was">
-            {previous === null
-              ? null
-              : previous.map((piece, index) => (
-                  <span key={index} className="review__piece">
-                    {piece}
-                  </span>
-                ))}
+          <span className="review__amount">
+            {text.before === null ? null : <span className="review__word">{text.before} </span>}
+            <span className="review__value">
+              {text.after === null ? (
+                text.value
+              ) : (
+                <>
+                  <span className="num">{text.value}</span>万円
+                </>
+              )}
+            </span>
+            {text.after === null ? null : <span className="review__word"> {text.after}</span>}
           </span>
-        )}
-      </dd>
-    </div>
-  )
-}
-
-/** 金額の下に添える年（段の年。後の目標が計算に入っていない「足りている」は、どの年までの話か。T43） */
-function whenText(view: StepView): string | null {
-  if (view.kind === 'step') return view.years
-  if (view.kind === 'enough' && view.until !== undefined) return `${view.until}年まで`
-  return null
-}
-
-/** 段の金額（解けない段は「届かない」、働く大人がいなくて解けないなら「出せない」、次の段が無ければ「今の年収で足りている」） */
-function AmountText({ view }: { view: StepView }) {
-  if (view.kind === 'none') return <span className="review__plain">階段に出す年が無い</span>
-  if (view.kind === 'enough') return <span className="review__plain">今の年収で足りている</span>
-  if (view.gross === null) {
-    return <span className="review__value">{unsolvedWord(view.noWorker === true)}</span>
-  }
-  return (
-    <span className="review__value">
-      <span className="num">{manNumber(view.gross)}</span>万円
-    </span>
+        </p>
+      )}
+      {change !== null ? (
+        <p className="review__delta">
+          <span className="visually-hidden">今の計画より</span>
+          <NumText text={change} />
+        </p>
+      ) : previous !== null ? (
+        <p className="review__was">
+          {previous.map((piece, index) => (
+            <span key={index} className="review__piece">
+              {piece}
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </section>
   )
 }

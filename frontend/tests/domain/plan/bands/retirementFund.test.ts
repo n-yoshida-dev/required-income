@@ -18,7 +18,7 @@ import { defaults, makePlan, tables } from '../planFixtures'
 // 架空の計画：起点 2031-01（makePlan の既定）、1979 年生まれ・65 歳で退職 → 「ずっと」の終わりは 2044-01。前提の利回りは 3%
 const BASE = yearMonth(2031, 1)
 
-/** 老後資金のカード（既定：2050 年の前年末までに 2,000 万円・NISA・貯まっている額 0） */
+/** 老後資金のカード（初期値：2050 年の前年末までに 2,000 万円・NISA・すでに貯めた額 0） */
 const card = (overrides: Partial<RetirementGoal> = {}): RetirementGoal => ({
   id: 'goal-retire',
   enabled: true,
@@ -57,7 +57,7 @@ describe('老後資金の積立の帯', () => {
     expect(contextOf().until).toEqual(yearMonth(2044, 1))
   })
 
-  it('NISA：月額 ＝ ⌈(目標額 − 貯まっている額 × (1 + i)^228) ÷ S(228)⌉。到達額は内訳の和', () => {
+  it('NISA：月額 ＝ ⌈(目標額 − すでに貯めた額 × (1 + i)^228) ÷ S(228)⌉。到達額は内訳の和', () => {
     const goal = card({ saved: 1270000 })
     const plan = retirementFundPlan(goal, contextOf())
     if (plan === null) throw new Error('積立の答えが出ない')
@@ -91,7 +91,7 @@ describe('老後資金の積立の帯', () => {
     expect(plan?.householdMonthly).toBe(82150)
   })
 
-  it('貯まっている額で届いていれば 0 円の帯（足りていることが読める）', () => {
+  it('すでに貯めた額で届いていれば 0 円の帯（足りていることが読める）', () => {
     const deposit = card({ vehicle: 'deposit', saved: 20000000 })
     expect(retirementBands(deposit, contextOf()).map((b) => [b.monthly, b.from, b.to])).toEqual([
       [0, BASE, yearMonth(2050, 1)],

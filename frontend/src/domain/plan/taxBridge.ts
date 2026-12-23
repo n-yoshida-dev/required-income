@@ -3,12 +3,12 @@
  * `HouseholdTaxInput` と、年ごとの `HouseholdTaxIncome` を作る。
  *
  * - 大人：寿命はアプリの既定値（`taxBridge.lifeExpectancy`）。階段は退職の前年で切れるので、答えには効かない
- * - 子：進路は子の費用のカードから、大学は大学資金のカードがオンなら私立文系（SPEC §2.1 の目標額の既定と同じ）、無ければ大学に行かない。
+ * - 子：進路は子どもの費用のカードから、大学は大学資金のカードがオンなら私立文系（SPEC §2.1 の目標額の既定と同じ）、無ければ大学に行かない。
  *   税に効くのは「いつ学校を出て扶養から外れるか」だけ
  * - 住まい：自治体 1 つ。家賃は税に効かないので持たない
  * - 保険：働いていない大人（年収 0 円のまま戻らない会社員を含む）を扶養に入れる。国保の世帯主は指定なし（先頭の大人）
  * - 年金：空（階段は退職の前年までなので、年金を受け取る年は無い）
- * - 会社員の見込みの年収が 0 円の年：退職の前までに収入が戻るなら、会社の社会保険に入ったまま保険料が免除されている扱い（育休など）。
+ * - 会社員の見込み年収が 0 円の年：退職の前までに収入が戻るなら、会社の社会保険に入ったまま保険料が免除されている扱い（育休など）。
  *   戻らないなら、その年から働いていない大人と同じ扱い（T42。`zeroIncomeKind`）
  * - 人ごとの収入：会社員は給与、自営業は事業所得、副業は雑所得（SPEC §8 の 7 ★）。`income/household.ts` は通さない
  *
@@ -71,7 +71,7 @@ export function outlookSwitchYears(plan: LifePlan): ReadonlySet<Year> {
 }
 
 /**
- * 退職前の会社員で、見込みの年収が 0 円の年の扱い（T42）。当たらない年（収入がある・退職後・会社員でない）は null。
+ * 退職前の会社員で、見込み年収が 0 円の年の扱い（T42）。当たらない年（収入がある・退職後・会社員でない）は null。
  *
  * - `onLeave`：そのあと退職の前までに収入が戻る。会社の社会保険に入ったまま、保険料は 0 円（育休中の免除に合わせる。
  *   休む理由は入力に無いので、休職や、次の勤め先へ移るまでの間も同じ扱い）
@@ -189,7 +189,7 @@ export function householdTaxIncome(
       assertNonNegativeYen(level.sideMonthly, `大人 ${adult.id} の副業の所得（月）`)
 
       // 収入が戻るまでの 0 円の年は、0 円の給与として渡す（会社の社会保険に入ったまま、保険料は 0 円。T42）。
-      // 見込みが 0 円でない年に、要る年収の探索が試す 0 円は「働いていない」なので給与なしにする（免除すると要る年収が低く出る）
+      // 見込みが 0 円でない年に、必要な年収の探索が試す 0 円は「働いていない」なので給与なしにする（免除すると必要な年収が低く出る）
       const isEmployee =
         adult.workStyle === 'employee' &&
         (level.main > 0 || zeroIncomeKind(adult, plan.baseYearMonth.year, year) === 'onLeave')
@@ -213,7 +213,7 @@ export function householdTaxIncome(
   }
 }
 
-/** 子 1 人を税の計算の形に直す。進路は子の費用のカード、大学は大学資金のカードから */
+/** 子 1 人を税の計算の形に直す。進路は子どもの費用のカード、大学は大学資金のカードから */
 function toTaxChild(plan: LifePlan, childId: string): Child {
   const child = plan.children.find((entry) => entry.id === childId)
   if (child === undefined) {
@@ -264,6 +264,6 @@ function assertAdultIncome(adult: Adult): void {
     if (!Number.isInteger(step.year)) {
       throw new RangeError(`大人 ${adult.id} の見込みの年は整数で指定してください: ${step.year}`)
     }
-    assertNonNegativeYen(step.annualIncome, `大人 ${adult.id} の見込みの年収`)
+    assertNonNegativeYen(step.annualIncome, `大人 ${adult.id} の見込み年収`)
   }
 }

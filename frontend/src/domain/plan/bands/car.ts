@@ -3,8 +3,8 @@
  *
  * 買う月は `purchaseMonthOf` が決める（SPEC §2.1。先の年は 1 月、今年と過去の年は 12 月）。
  *
- * - 現金：「車の積立」`saving`。起点から買う月の前まで（預金。利回りなし）。（価格 − すでに貯まっている額）を残りの月で割り、1 円未満は切り上げる
- * - ローン：「返済」`payment`。買う月から `payment.years` 年のあいだ。借りる額は価格の全部、金利はアプリの既定値の車のローンの金利、
+ * - 現金：「車の積立」`saving`。起点から買う月の前まで（預金。利回りなし）。（価格 − すでにすでに貯めた額）を残りの月で割り、1 円未満は切り上げる
+ * - ローン：「返済」`payment`。買う月から `payment.years` 年のあいだ。借入額は価格の全部、金利はアプリの既定値の車のローンの金利、
  *   月額は `monthlyLoanPayment`（住宅ローンと同じ式。物価を掛けない。D11・D12）。`saved` は使わない
  * - 「維持費」`payment`：買う月から「ずっと」の終わりまで。物価を掛ける（SPEC §3.4）
  * - 「次の車の積立」`saving`：買い替えるときだけ。買う月から「ずっと」の終わりまで、
@@ -28,7 +28,7 @@ import { assertNonNegativeYen, makeBand, purchaseMonthOf } from './band'
 import { inflatedBands } from './inflation'
 
 /**
- * 帯の名前（画面にそのまま出る）。「ながめる」の段の理由は帯の名前だけを出すので、
+ * 帯の名前（画面にそのまま出る）。「結果」の段の理由は帯の名前だけを出すので、
  * 家の「返済」と見分けられるよう「車の」を付ける
  */
 export const CAR_BAND_LABELS = {
@@ -63,7 +63,7 @@ export function carReplacementCost(goal: Pick<CarGoal, 'price'>, resaleRate: Rat
 export function assertCarGoal(goal: CarGoal): void {
   assertNonNegativeYen(goal.price, '車の価格')
   assertNonNegativeYen(goal.monthlyUpkeep, '車の毎月の維持費')
-  assertNonNegativeYen(goal.saved, '車の貯まっている額')
+  assertNonNegativeYen(goal.saved, '車のすでに貯めた額')
   if (!Number.isInteger(goal.purchaseYear)) {
     throw new RangeError(`車を買う年は整数で指定してください: ${goal.purchaseYear}`)
   }
@@ -102,7 +102,7 @@ export function carBands(goal: CarGoal, ctx: BandContext): Band[] {
   const bands: Band[] = []
 
   if (goal.payment.type === 'cash') {
-    // 車の積立：買う月まで月がある時だけ。貯まっている額で足りていれば 0 円の帯（足りていることが読める）
+    // 車の積立：買う月まで月がある時だけ。すでに貯めた額で足りていれば 0 円の帯（足りていることが読める）
     const months = monthsBetween(ctx.base, purchase)
     if (months > 0) {
       const shortfall = Math.max(0, goal.price - goal.saved)
