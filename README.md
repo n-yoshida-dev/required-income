@@ -7,7 +7,7 @@
 
 （画像は見本の世帯。数字はすべて架空です）
 
-**公開の URL**：<https://n-yoshida-dev.github.io/required-income/>
+**公開の URL**：<https://required-income.n-yoshida.dev/>
 
 ## だれ向けか
 
