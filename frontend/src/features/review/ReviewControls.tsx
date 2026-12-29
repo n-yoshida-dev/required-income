@@ -2,7 +2,7 @@
  * 「試算」で動かす物の並び（SPEC §4.3）：目標（オン・オフと、時期・金額）→ 収入（副業・もう 1 人の年収）→ 前提（積立の利回り）。
  *
  * スマホで片手で動かせるよう、どの欄も押して 1 つずつ動かす（打つ欄は置かない。細かい直しは「計画」）。
- * 欄の名前は出さず値だけを出し（「2032年」「4,860万円」）、今の計画から動かした値だけを墨の太字にする。
+ * 目標の値には「買う年」「価格」のような短い名前を添え（名前が無いと、老後資金の「2047年」が何の年か読めない。D64）、今の計画から動かした値だけを墨の太字にする。
  * どの目標を外すとよい、のような並べ替え・強調はしない（D31）。並びは「計画」と同じ
  */
 
@@ -69,40 +69,50 @@ export function ReviewControls({ base, draft, onChange }: Props) {
                   {goal.enabled && (time !== null || amount !== null) ? (
                     <div className="review__knobs">
                       {time === null ? null : (
-                        <Knob
-                          className="knob knob--time"
-                          label={`${name}の${time.name}`}
-                          words={['早める', '遅らせる']}
-                          glyphs={['‹', '›']}
-                          view={time}
-                          baseValue={
-                            before === undefined ? null : (goalTime(before)?.value ?? null)
-                          }
-                          next={(direction) => {
-                            const moved = shiftGoalTime(goal, direction, draft.baseYearMonth)
-                            return moved === goal ? null : withGoal(draft, moved)
-                          }}
-                          onChange={onChange}
-                        />
+                        <div className="review__knob review__knob--time">
+                          <span className="review__knob-name" aria-hidden="true">
+                            {time.name}
+                          </span>
+                          <Knob
+                            className="knob"
+                            label={`${name}の${time.name}`}
+                            words={['早める', '遅らせる']}
+                            glyphs={['‹', '›']}
+                            view={time}
+                            baseValue={
+                              before === undefined ? null : (goalTime(before)?.value ?? null)
+                            }
+                            next={(direction) => {
+                              const moved = shiftGoalTime(goal, direction, draft.baseYearMonth)
+                              return moved === goal ? null : withGoal(draft, moved)
+                            }}
+                            onChange={onChange}
+                          />
+                        </div>
                       )}
                       {amount === null ? null : (
-                        <Knob
-                          className="knob knob--amount"
-                          label={`${name}の${amount.name}`}
-                          words={['減らす', '増やす']}
-                          glyphs={['−', '+']}
-                          view={amount}
-                          baseValue={
-                            before === undefined ? null : (goalAmount(before)?.value ?? null)
-                          }
-                          next={(direction) => {
-                            const moved = stepGoalAmount(goal, direction)
-                            return goalAmount(moved)?.value === amount.value
-                              ? null
-                              : withGoal(draft, moved)
-                          }}
-                          onChange={onChange}
-                        />
+                        <div className="review__knob review__knob--amount">
+                          <span className="review__knob-name" aria-hidden="true">
+                            {amount.name}
+                          </span>
+                          <Knob
+                            className="knob"
+                            label={`${name}の${amount.name}`}
+                            words={['減らす', '増やす']}
+                            glyphs={['−', '+']}
+                            view={amount}
+                            baseValue={
+                              before === undefined ? null : (goalAmount(before)?.value ?? null)
+                            }
+                            next={(direction) => {
+                              const moved = stepGoalAmount(goal, direction)
+                              return goalAmount(moved)?.value === amount.value
+                                ? null
+                                : withGoal(draft, moved)
+                            }}
+                            onChange={onChange}
+                          />
+                        </div>
                       )}
                     </div>
                   ) : null}

@@ -11,6 +11,7 @@ import {
   fundPlanOf,
   type BandDefaults,
 } from '../../domain/plan/bands/index'
+import { CAR_BAND_LABELS } from '../../domain/plan/bands/car'
 import type {
   Band,
   ChildCostTables,
@@ -20,7 +21,7 @@ import type {
   YearMonth,
   Yen,
 } from '../../domain/plan/types'
-import { compareYearMonth, laterOf } from '../../domain/plan/yearMonth'
+import { compareYearMonth, laterOf, monthsBetween } from '../../domain/plan/yearMonth'
 
 /** カードの帯。入力が契約に反していて帯にできないときは理由 */
 export type GoalBandsResult = { ok: true; bands: Band[] } | { ok: false; message: string }
@@ -102,4 +103,49 @@ export function cardMonthly(
     if (top === null || Math.abs(net) > Math.abs(top)) top = net
   }
   return top === null ? null : { monthly: Math.abs(top), income: top < 0 }
+}
+
+/** 貯める期間が短い積立：あと何か月で、合わせていくら */
+export type ShortSaving = { months: number; total: Yen }
+
+/**
+ * 起点から始まり、`soonMonths` か月より短いうちに終わる積立なら、残りの月数と合計。それ以外は null。
+ * 「月 200万円」と出すと、毎月ずっと払う額に読めるので、カードでは合計で見せる（T59）。計算には使わない。
+ * 車の「次の車の積立」は買い替えのたびに続き、帯の終わりは計算の終わりであって使う時期ではないので、短くても null（PR #195 の Codex の指摘）。
+ * すでに貯めた額で足りている 0 円の積立は null（「月 0万円」のまま、足りていることを見せる）
+ *
+ * @param soonMonths 「短い」とみなす月数（`defaults.json` の `onceSoonMonths`。「あと◯か月です」の知らせと同じ線）
+ */
+export function shortSaving(
+  goal: Pick<Goal, 'kind'>,
+  band: Band,
+  base: YearMonth,
+  soonMonths: number,
+): ShortSaving | null {
+  if (band.kind !== 'saving' || band.monthly === 0) return null
+  if (goal.kind === 'car' && band.label === CAR_BAND_LABELS.nextCar) return null
+  if (compareYearMonth(band.from, base) !== 0) return null
+  const months = monthsBetween(base, band.to)
+  if (months <= 0 || months >= soonMonths) return null
+  return { months, total: band.monthly * months }
+}
+
+/**
+ * 閉じたカードに出す額が、短い積立だけでできているなら、その積立（月額の代わりに「あと1か月で 200万円」と出す）。
+ * いちばん重い月にほかの帯が重なるときや、別の帯のほうが重いときは null（`cardMonthly` の月額で見せる）
+ */
+export function cardShortSaving(
+  goal: Pick<Goal, 'kind'>,
+  bands: readonly Band[],
+  base: YearMonth,
+  soonMonths: number,
+): ShortSaving | null {
+  const top = cardMonthly(bands, base)
+  if (top === null || top.income) return null
+  for (const band of bands) {
+    if (band.monthly !== top.monthly) continue
+    const short = shortSaving(goal, band, base, soonMonths)
+    if (short !== null) return short
+  }
+  return null
 }

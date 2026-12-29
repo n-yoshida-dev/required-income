@@ -65,6 +65,29 @@ describe('goalSummaries', () => {
     expect(summaries([once(500000)])[0]?.progress).toBe(1)
   })
 
+  it('貯めた額は、目標額と同じ桁で、入れた額のまま出す（少し足りない額・貯まり過ぎ・0 も。D65）', () => {
+    const row = (yen: number) =>
+      summaries([
+        {
+          id: 'g2',
+          enabled: true,
+          kind: 'custom',
+          name: '旅行',
+          amountType: 'once',
+          direction: 'expense',
+          amount: 400400,
+          at: { year: 2028, month: 8 },
+          saved: yen,
+        },
+      ])[0]
+    const saved = (yen: number) => row(yen)?.saved
+    expect(row(0)?.amount?.man).toBe('40.04')
+    expect(saved(0)).toEqual({ label: '貯めた額', man: '0' })
+    expect(saved(400000)).toEqual({ label: '貯めた額', man: '40' })
+    expect(saved(399600)).toEqual({ label: '貯めた額', man: '39.96' })
+    expect(saved(500000)).toEqual({ label: '貯めた額', man: '50' })
+  })
+
   it('家は、価格・買う年・貯まり具合（すでに貯めた額 ÷（頭金 ＋ 諸費用））', () => {
     const home = (saved: number): HomeGoal => ({
       id: 'h1',
@@ -86,6 +109,8 @@ describe('goalSummaries', () => {
       progress: 0.5,
     })
     expect(summaries([home(upfront + 1)])[0]?.progress).toBe(1)
+    // 価格でなく頭金と諸費用に対する額なので「貯めた頭金」と言う（D65）
+    expect(summaries([home(0)])[0]?.saved).toEqual({ label: '貯めた頭金', man: '0' })
   })
 
   it('もう買った家（買う年が起点の年以前）は、頭金を払い終えているので貯まり具合を出さない', () => {
@@ -103,6 +128,7 @@ describe('goalSummaries', () => {
     // 起点 2026-11：去年・2015 年に買った家は出さない。今年（12 月に買うとみなす。T37）・来年買う家は出す
     expect(summaries([bought(2025)])[0]).toMatchObject({ period: '2025年', progress: null })
     expect(summaries([bought(2015)])[0]?.progress).toBeNull()
+    expect(summaries([bought(2015)])[0]?.saved).toBeNull()
     expect(summaries([bought(2026)])[0]?.progress).toBe(0)
     expect(summaries([bought(2027)])[0]?.progress).toBe(0)
   })

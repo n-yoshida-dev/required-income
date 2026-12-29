@@ -5,10 +5,15 @@ import {
   homeGoalTemplate,
   sampleLifePlan,
 } from '../../../src/domain/plan/defaults'
-import type { Band, CustomGoal, LifePlan } from '../../../src/domain/plan/types'
+import type { Band, CustomGoal, LifePlan, YearMonth } from '../../../src/domain/plan/types'
 import { yearMonth } from '../../../src/domain/plan/yearMonth'
 import { masterTables, sampleHousehold } from '../../../src/data/appData'
-import { cardMonthly, goalBands } from '../../../src/features/plan/goalCard'
+import {
+  cardMonthly,
+  cardShortSaving,
+  goalBands,
+  shortSaving,
+} from '../../../src/features/plan/goalCard'
 import { planIssues } from '../../../src/features/plan/planIssues'
 import {
   isTouched,
@@ -250,5 +255,47 @@ describe('goalCard（カードの帯と毎月いくら）', () => {
     expect(cardMonthly([ongoing, upkeep], base)).toEqual({ monthly: 110000, income: false })
     // 起点の月に終わる帯（「この月の前まで」）も数えない
     expect(cardMonthly([band(5000, [2020, 1], [2026, 11])], base)).toBeNull()
+  })
+
+  it('貯める期間が短い積立は、残りの月数と合計で出す（T59）', () => {
+    const band = (monthly: number, kind: Band['kind'], from: YearMonth, to: YearMonth): Band => ({
+      goalId: 'g',
+      label: 'x',
+      kind,
+      monthly,
+      from,
+      to,
+    })
+    const goal = { kind: 'car' } as const
+    const soon = 12
+    const car = band(1000000, 'saving', base, yearMonth(2027, 1))
+    expect(shortSaving(goal, car, base, soon)).toEqual({ months: 2, total: 2000000 })
+    // 11 か月は短い、12 か月からは毎月の額のまま（「あと◯か月です」の知らせと同じ線）
+    expect(
+      shortSaving(goal, band(1, 'saving', base, yearMonth(2027, 10)), base, soon)?.months,
+    ).toBe(11)
+    expect(shortSaving(goal, band(1, 'saving', base, yearMonth(2027, 11)), base, soon)).toBeNull()
+    // 0 円の積立・積立でない帯・起点より後に始まる帯は対象にしない
+    expect(shortSaving(goal, { ...car, monthly: 0 }, base, soon)).toBeNull()
+    expect(shortSaving(goal, { ...car, kind: 'payment' }, base, soon)).toBeNull()
+    expect(shortSaving(goal, { ...car, from: yearMonth(2026, 12) }, base, soon)).toBeNull()
+
+    // 「次の車の積立」は計算の終わりで切れるだけなので、短くても毎月の額のまま。同じ名前の自由入力は対象にする
+    const nextCar = { ...car, label: '次の車の積立' }
+    expect(shortSaving(goal, nextCar, base, soon)).toBeNull()
+    expect(cardShortSaving(goal, [nextCar], base, soon)).toBeNull()
+    expect(shortSaving({ kind: 'custom' }, nextCar, base, soon)).not.toBeNull()
+
+    // 見出し：買ったあとの維持費より積立が重ければ、短い積立で出す
+    const after = yearMonth(2027, 1)
+    const until = yearMonth(2045, 1)
+    const upkeep = band(20000, 'payment', after, until)
+    expect(cardShortSaving(goal, [car, upkeep], base, soon)).toEqual({ months: 2, total: 2000000 })
+    // あとの支払いのほうが重いとき・同じ月にほかの帯が重なるときは、月額のまま
+    expect(
+      cardShortSaving(goal, [car, band(3000000, 'payment', after, until)], base, soon),
+    ).toBeNull()
+    expect(cardShortSaving(goal, [car, band(20000, 'payment', base, until)], base, soon)).toBeNull()
+    expect(cardShortSaving(goal, [], base, soon)).toBeNull()
   })
 })

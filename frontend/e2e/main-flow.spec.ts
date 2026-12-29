@@ -56,7 +56,7 @@ async function goTo(page: Page, tab: '結果' | '計画' | '試算'): Promise<vo
 }
 
 /** 家族の区分の題（「自分の数字で試す」を押すと、ここへ移る。T21） */
-const FAMILY_TITLE = '家族の生まれ年'
+const FAMILY_TITLE = '家族構成'
 
 /** 「計画」の区分の帯で区分へ移る（帯の字は「4 目標」など。済んだ区分には読み上げの「済み」が付く） */
 async function showSection(page: Page, label: '家族' | '収入' | '暮らし' | '目標'): Promise<void> {
@@ -183,12 +183,14 @@ test('大学資金を追加 → 進路（私立理系・私立文系・国立）
   await shownStairs(page)
   await page.getByRole('button', { name: '自分の数字で試す' }).click()
   await expect(page.getByRole('heading', { level: 1, name: FAMILY_TITLE })).toBeVisible()
+  // 自分の計画は子 1 人で始まる。もう 1 人足す（D64）
+  await page.getByRole('button', { name: '子どもを追加' }).click()
   await showSection(page, '目標')
 
   // 大学資金を足して、カードを開く。足した直後は私立理系
-  await page.getByRole('button', { name: '大学（2人目）' }).click()
+  await page.getByRole('button', { name: '大学資金（2人目）' }).click()
   await expectNoHorizontalOverflow(page, '大学を 1 つだけ聞く画面')
-  await page.getByRole('button', { name: '大学（2人目）を追加' }).click()
+  await page.getByRole('button', { name: '大学資金（2人目）を追加' }).click()
   await page.locator('summary').filter({ hasText: '大学資金（2人目）' }).click()
   const card = page.locator('details[open]')
   await expect(card).toHaveCount(1)
@@ -234,7 +236,7 @@ test('大学資金を追加 → 進路（私立理系・私立文系・国立）
 })
 
 // T23：自分の計画を始めたあとでも、見本の世帯に戻れる（入れた数字が消えることを 2 回押しで確かめる）
-test('自分の計画を始める → 見本の世帯に戻す → 見本の印が出て、開き直しても見本のまま', async ({
+test('自分の計画を始める → 入力を消して見本に戻す → 見本の印が出て、開き直しても見本のまま', async ({
   page,
 }) => {
   const errors: string[] = []
@@ -254,12 +256,12 @@ test('自分の計画を始める → 見本の世帯に戻す → 見本の印�
   await page.getByRole('button', { name: '家', exact: true }).click()
   await page.getByRole('button', { name: 'この家を追加' }).click()
 
-  // 目標のページのいちばん下の「見本の世帯に戻す」は 2 回押し。1 回目は言葉が変わるだけ
-  const back = page.getByRole('button', { name: '見本の世帯に戻す' })
+  // 目標のページのいちばん下の「入力を消して見本に戻す」は 2 回押し。1 回目は言葉が変わるだけ
+  const back = page.getByRole('button', { name: '入力を消して見本に戻す' })
   await back.scrollIntoViewIfNeeded()
   await expectNoHorizontalOverflow(page, '自分の計画の「計画」のいちばん下')
   await back.click()
-  await page.getByRole('button', { name: '入力を消して見本に戻す' }).click()
+  await page.getByRole('button', { name: '本当に消して戻す' }).click()
 
   // 「結果」の見本に戻る（階段もはじめて開いたときと同じ）
   await expect(page.getByRole('region', { name: '概要' })).toBeVisible()
@@ -385,9 +387,9 @@ test('目標なしで案内を終える → 「目標を追加」 → 目標の�
   expect((await shownStairs(page)).length).toBeGreaterThan(0)
 })
 
-// T21 の完成の条件 3：幅 375px・高さ 812px で、家族・暮らしの「次へ」が送らずに見える（収入は T31 から測るだけ）（下のタブ 3.5rem の上、756px まで）。
-// 目標の区分の最後のボタンも、下のタブの上に留めるので見える（T46）。どの区分も横にはみ出さない。測った数字は結果の添え書きに出す
-test('幅 375px・高さ 812px で、家族・暮らしの「次へ」と目標の最後のボタンが最初の画面に見える（収入は測るだけ）', async ({
+// T21 の完成の条件 3：幅 375px・高さ 812px で、「次へ」が送らずに見える（どの区分も下に留める。D64）（下のタブ 3.5rem の上、756px まで）。
+// どの区分も横にはみ出さない。測った数字は結果の添え書きに出す
+test('幅 375px・高さ 812px で、どの区分も「次へ」が最初の画面に見える', async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -407,9 +409,7 @@ test('幅 375px・高さ 812px で、家族・暮らしの「次へ」と目標�
   )
   const sections = [
     { label: '家族', button: '次へ：収入', mustFit: true },
-    // 収入は、副業の欄をたたまずに出した（本人の指摘。T31）ので、大人 2 人だと最初の画面に入らない。測るだけにする
-    // （「最初の画面に入る」は T21 で Claude が書いた完成の条件で、本人の決定ではない）
-    { label: '収入', button: '次へ：暮らし', mustFit: false },
+    { label: '収入', button: '次へ：暮らし', mustFit: true },
     { label: '暮らし', button: '次へ：目標', mustFit: true },
     { label: '目標', button: '目標はあとで追加', mustFit: true },
   ] as const

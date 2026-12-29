@@ -115,7 +115,7 @@ export function carPurchaseLumpSum(car: Car, purchaseYear: Year): Yen {
  * 買い替えの持ち出しと二重に数えることになる。
  *
  * 資金繰りの上では「買い替えの年までに資産がこの額ぶん増えているか」を見れば足り、
- * それは資産残高の推移で判定できる（`GoalKind` の `carDownPayment`）。
+ * それは資産残高の推移で判定できる。
  * この関数が返すのは、利用者に見せる目安の額。
  */
 export function requiredAnnualReplacementSaving(car: Car): Yen {

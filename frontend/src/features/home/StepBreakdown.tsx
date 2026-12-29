@@ -104,7 +104,9 @@ export function StepBreakdown({ step, conversions, names, selfId, noWorker = fal
       <p className="breakdown__expect">
         <span>
           {BREAKDOWN_WORDS.expected}
-          <span className="num">{manNumber(expected)}</span>万円
+          <span className="breakdown__expect-amt">
+            <span className="num">{manNumber(expected)}</span>万円
+          </span>
         </span>
         {!short || lack <= 0 ? null : (
           <span className="breakdown__lack">

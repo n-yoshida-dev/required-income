@@ -37,6 +37,12 @@ function memoryStorage(initial: Record<string, string> = {}): PlanStorageV2 & Pl
 
 const today = yearMonth(2026, 11)
 
+/** 子が 2 人いる自分の計画（自分の計画は子 1 人で始まるので、見本の 2 人に戻した形。D64） */
+function ownPlanOfTwoChildren(storage: ReturnType<typeof memoryStorage>) {
+  const sample = openPlanSession(storage, today)
+  return { ...startOwnPlan(sample).plan, children: sample.plan.children }
+}
+
 /** 見本の子（child-1・child-2）の子どもの費用のカードの雛形（T9） */
 const childCards = (): Goal[] => [
   childCostGoalTemplate(appDefaults, 'child-1'),
@@ -221,7 +227,7 @@ describe('openAndEvaluate', () => {
 
   it('車のカードを含む保存は、見本に戻さずにそのまま開いて計算する（T8）', () => {
     const storage = memoryStorage()
-    const own = startOwnPlan(openPlanSession(storage, today)).plan
+    const own = ownPlanOfTwoChildren(storage)
     savePlanV2({ ...own, goals: [car] }, ['goals.goal-wagon.payment'], storage)
 
     const { session, result } = openAndEvaluate(storage, today)
@@ -251,7 +257,7 @@ describe('openAndEvaluate', () => {
 
   it('家のカードを含む保存は、見本に戻さずにそのまま開いて計算する（T7）', () => {
     const storage = memoryStorage()
-    const own = startOwnPlan(openPlanSession(storage, today)).plan
+    const own = ownPlanOfTwoChildren(storage)
     savePlanV2({ ...own, goals: [home] }, ['goals.goal-house.price'], storage)
 
     const { session, result } = openAndEvaluate(storage, today)
@@ -264,7 +270,7 @@ describe('openAndEvaluate', () => {
 
   it('子どもの費用のカードを含む保存は、そのまま開いて計算する（カードを足し直さない。T9）', () => {
     const storage = memoryStorage()
-    const own = startOwnPlan(openPlanSession(storage, today)).plan
+    const own = ownPlanOfTwoChildren(storage)
     const [first, second] = childCards()
     if (first?.kind !== 'childCost' || second === undefined) throw new Error('雛形が無い')
     const mine: Goal = {
@@ -294,7 +300,7 @@ describe('openAndEvaluate', () => {
 
   it('大学資金・老後資金のカードを含む保存は、見本に戻さずにそのまま開いて計算する（T10）', () => {
     const storage = memoryStorage()
-    const own = startOwnPlan(openPlanSession(storage, today)).plan
+    const own = ownPlanOfTwoChildren(storage)
     const goals = [...childCards(), university, retirement]
     savePlanV2({ ...own, goals }, ['goals.goal-uni.targetAmount'], storage)
 
@@ -368,7 +374,7 @@ describe('startOwnPlan（T6）', () => {
   it('見本に入った家のカード（T7）も持ち込まない', () => {
     const sample = openPlanSession(memoryStorage(), today)
     expect(sample.plan.goals.some((goal) => goal.kind === 'home')).toBe(true)
-    expect(startOwnPlan(sample).plan.goals).toEqual(childCards())
+    expect(startOwnPlan(sample).plan.goals).toEqual(childCards().slice(0, 1))
   })
 
   it('見本のカードを持ち込まず、家族・暮らし・前提は見本の値のまま、印は空で始める', () => {
@@ -377,10 +383,11 @@ describe('startOwnPlan（T6）', () => {
     expect(own.origin).toBe('saved')
     expect(own.touched).toEqual([])
     expect(own.storageProblem).toBeNull()
-    // 子どもの費用のカードは子ごとに付く物なので、見本の子の数だけ雛形のカード（すべて公立・塾なし）で付く（T9）
-    expect(own.plan.goals).toEqual(childCards())
+    // 子は 1 人で始める（見本の先頭の子だけ。D64）。子どもの費用のカードは、その子の分だけ雛形で付く（T9）
+    expect(sample.plan.children).toHaveLength(2)
+    expect(own.plan.goals).toEqual(childCards().slice(0, 1))
     expect(own.plan.adults).toEqual(sample.plan.adults)
-    expect(own.plan.children).toEqual(sample.plan.children)
+    expect(own.plan.children).toEqual(sample.plan.children.slice(0, 1))
     expect(own.plan.living).toEqual(sample.plan.living)
     expect(own.plan.assumptions).toEqual(sample.plan.assumptions)
   })
@@ -402,7 +409,7 @@ describe('startOwnPlan（T6）', () => {
       ...sample,
       plan: { ...sample.plan, goals: [...sample.plan.goals, other] },
     })
-    expect(own.plan.goals).toEqual(childCards())
+    expect(own.plan.goals).toEqual(childCards().slice(0, 1))
   })
 
   it('子がいなければ、目標カードは空で始まる（T9）', () => {

@@ -10,26 +10,48 @@ import { chooseWorkStart } from './homeStart'
 type NisaNotice = Extract<Notice, { kind: 'nisaLimit' }>
 
 /**
- * NISA の呼び方。カードの「置き場」の選択肢と同じ「NISA」から始め、誰の名義かを括弧で添える
- * （子の名義は未成年者のつみたて投資枠と 18 歳からの枠のどちらも「NISA（子の名義）」。正式な名前は SPEC にだけ書く）
+ * 入れられる先の一句（「NISA に入れられるのは」）。カードの「貯め方」の選択肢と同じ「NISA」と呼ぶ（正式な枠の名前は SPEC にだけ書く）。
+ * 子の NISA は 18 歳を境に上限が変わり、同じカードに両方の知らせが出ることがあるので、18 歳からの分だけ言い分ける
  */
-function nisaName(notice: NisaNotice): string {
-  if (notice.owner === 'child') return 'NISA（子の名義）'
-  return notice.holders > 1 ? `NISA（${notice.holders}人分）` : 'NISA'
+function nisaSubject(notice: NisaNotice): string {
+  const name = notice.owner === 'child' && notice.account === 'adult' ? '18歳からの NISA' : 'NISA'
+  return `${name} に入れられるのは${notice.holders > 1 ? `${notice.holders}人で` : ''}`
 }
 
-/** 年の上限を超える一句（「2027年の積立 2,498万円が、年の上限 720万円」） */
-function annualPhrase(notice: NisaNotice): string {
-  return `${notice.year}年の積立 ${formatMan(notice.amount)}が、年の上限 ${formatMan(notice.cap)}`
+/** 上限の一句（「年 60万円」「合計 600万円」） */
+function capPhrase(notice: NisaNotice): string {
+  return `${notice.limit === 'annual' ? '年' : '合計'} ${formatMan(notice.cap)}`
 }
 
-/** 生涯の上限を超える一句（「2028年に元本が 5,412万円になり、生涯の上限 3,600万円」） */
-function lifetimePhrase(notice: NisaNotice): string {
-  return `${notice.year}年に元本が ${formatMan(notice.amount)}になり、生涯の上限 ${formatMan(notice.cap)}`
+/** 積み立てる額の一句（「2027年の積立は 254万円」「2029年には合計 612万円」） */
+function amountPhrase(notice: NisaNotice): string {
+  return `${notice.year}年${notice.limit === 'annual' ? 'の積立は' : 'には合計'} ${formatMan(notice.amount)}`
 }
 
 /**
- * 知らせを一文ずつにする。同じカード・同じ名義の NISA の年の上限と生涯の上限は、前置きをくり返さず 1 文にまとめる
+ * NISA の上限の一文（T58・D67）。上限と積み立てる額を並べて言う。
+ * カードの外（`names` を渡す所）では、変えられる場所を添える。カードの中では下の「貯め方を変える」のボタンが受け持つ
+ *
+ * @param lifetime 同じカードの生涯の上限の知らせ。あれば年の上限と 1 文にまとめる
+ */
+function nisaSentence(
+  notice: NisaNotice,
+  lifetime: NisaNotice | undefined,
+  names: ReadonlyMap<BandOwner, string> | undefined,
+): string {
+  const parts = lifetime === undefined ? [notice] : [notice, lifetime]
+  const name = names?.get(notice.goalId)
+  const end = parts.at(-1)?.limit === 'lifetime' ? 'になります' : 'です'
+  return [
+    name === undefined ? '' : `${name}：`,
+    nisaSubject(notice),
+    `${parts.map(capPhrase).join('、')}までですが、${parts.map(amountPhrase).join('、')}${end}`,
+    names === undefined ? '' : '。貯め方は「計画」で変えられます',
+  ].join('')
+}
+
+/**
+ * 知らせを一文ずつにする。同じカード・同じ口座の NISA の年の上限と生涯の上限は、前置きをくり返さず 1 文にまとめる
  *
  * @param names 目標カードの id → 名前（`ownerNames`）。無ければカードの名前を添えない（カードの中に出すとき）
  */
@@ -47,15 +69,14 @@ export function noticeLines(
           other.kind === 'nisaLimit' &&
           other.limit === 'lifetime' &&
           other.goalId === notice.goalId &&
-          nisaName(other) === nisaName(notice) &&
+          other.owner === notice.owner &&
+          other.account === notice.account &&
+          other.holders === notice.holders &&
           !merged.has(other),
       )
       if (lifetime !== undefined) {
         merged.add(lifetime)
-        const name = names?.get(notice.goalId)
-        lines.push(
-          `${name === undefined ? '' : `${name}：`}${nisaName(notice)}：${annualPhrase(notice)}を、${lifetimePhrase(lifetime)}を超えます`,
-        )
+        lines.push(nisaSentence(notice, lifetime, names))
         continue
       }
     }
@@ -100,7 +121,7 @@ export function noticeText(notice: Notice, names?: ReadonlyMap<BandOwner, string
         ? `家を買うときの見込み年収が 0 円のため、借りられない可能性があります`
         : `借入額が年収の${notice.ratio.toFixed(1)}倍で、目安の${notice.limit}倍を超えています。借りられない可能性があります`
     case 'nisaLimit':
-      return `${nameOf(notice.goalId)}${nisaName(notice)}：${notice.limit === 'annual' ? annualPhrase(notice) : lifetimePhrase(notice)}を超えます`
+      return nisaSentence(notice, undefined, names)
     case 'allowanceCovers':
       return `${nameOf(notice.goalId)}児童手当${notice.withSaved ? 'とすでに貯めた額' : ''}だけで足ります`
     case 'fundSavingSoon':

@@ -15,7 +15,7 @@ export const SECTION_LABELS: Record<PlanSectionId, string> = {
 
 /** 区分の題（h1） */
 export const SECTION_TITLES: Record<PlanSectionId, string> = {
-  family: '家族の生まれ年',
+  family: '家族構成',
   income: '今の収入',
   living: '毎月の支出',
   goals: 'やりたいこと',
@@ -24,15 +24,15 @@ export const SECTION_TITLES: Record<PlanSectionId, string> = {
 /** 題の下にいつも出す注（無い区分は null） */
 export const SECTION_NOTES: Record<PlanSectionId, string | null> = {
   family: null,
-  income: '年収は、税金や社会保険料が引かれる前の金額です。',
+  income: null,
   living: null,
   goals: '金額や時期は、あとから何度でも直せます。',
 }
 
-/** 案内のあいだだけ、家族・収入・暮らしの題の下に出す注（薄い字＝既定値のまま、の意味） */
-export const GUIDE_DEFAULT_NOTE = '薄い数字は仮の値です。自由に変更できます。'
+/** 開くと増える欄の畳みの名前（収入・目標で共通） */
+export const MORE_INPUTS_LABEL = '詳細入力'
 
-/** 案内のあいだだけ、「次へ」の下に小さく出す注 */
+/** 案内のあいだだけ、最初の区分（家族）の下に小さく出す注。同じ文を区分ごとにくり返さない */
 export const GUIDE_PRIVACY_NOTE = '入力した数字はこのブラウザに保存されます。外へは送りません。'
 
 /** 目標の区分の最後のボタン（自分で足した目標が 1 つ以上／0） */

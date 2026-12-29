@@ -33,6 +33,10 @@ import {
 import { PlanPage } from '../features/plan/PlanPage'
 import { planIssues } from '../features/plan/planIssues'
 import { ReviewPage } from '../features/review/ReviewPage'
+import { countedUntilYear } from '../domain/plan/stepReading'
+import { defaultInputs } from '../features/home/defaultInputs'
+import type { PeakContext } from '../features/plan/GoalCards'
+import { highestStepView } from '../features/review/reviewSummary'
 import { OutlookMovedNotice } from '../features/shared/OutlookMovedNotice'
 import {
   browserStorage,
@@ -210,7 +214,7 @@ export function AppRouter() {
   }
 
   /**
-   * 自分の計画の保存を消して、はじめて開いたときと同じ見本の世帯に戻す（SPEC §4.2「見本の世帯に戻す」）。
+   * 自分の計画の保存を消して、はじめて開いたときと同じ見本の世帯に戻す（SPEC §4.2「入力を消して見本に戻す」）。
    * 保存を消せなかったら何も変えずに false を返す（「計画」が知らせる）
    */
   const backToSample = (): boolean => {
@@ -264,6 +268,19 @@ export function AppRouter() {
   // 年が替わって作り直したら、選んだ段や案を前の年の計画から持ち越さない
   const baseYear = state.session.plan.baseYearMonth.year
 
+  // いちばん高い段の年は「試算」と同じ読み方で出す
+  const evaluation = state.result.ok ? state.result.evaluation : null
+  const highest = evaluation === null ? null : highestStepView(evaluation)
+  const peakContext: PeakContext = {
+    years: highest?.kind === 'step' ? highest.years : null,
+    countsAll:
+      evaluation !== null &&
+      countedUntilYear(evaluation.notices) === null &&
+      state.session.plan.goals.every((goal) => goal.enabled),
+    tentative:
+      defaultInputs(state.session.origin, state.session.plan, state.session.touched).length > 0,
+  }
+
   /** 計画の 1 つの区分のページ。知らない区分名は家族へ置き換える */
   const planPage = (section: PlanSectionId): ReactNode => (
     <PlanPage
@@ -272,6 +289,7 @@ export function AppRouter() {
       plan={state.draft.plan}
       evaluatedPlan={state.session.plan}
       peak={state.result.ok ? peakGross(state.result.evaluation.steps) : null}
+      peakContext={peakContext}
       touched={state.draft.touched}
       issues={issues}
       origin={state.session.origin}

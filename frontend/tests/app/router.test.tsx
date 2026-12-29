@@ -131,7 +131,7 @@ describe('AppRouter', () => {
     // 「計画」は 4 つの区分のページ。案内の無い見本では家族から開き、題（h1）は区分の題（T21）
     fireEvent.click(screen.getByRole('link', { name: '計画' }))
     expect(window.location.hash).toBe('#/plan/family')
-    expect(screen.getByRole('heading', { level: 1, name: '家族の生まれ年' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '家族構成' })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: '試算' }))
     expect(screen.getByRole('heading', { name: '試算' })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: '結果' }))
@@ -470,11 +470,11 @@ describe('画面を開いたまま年をまたいだとき（T40）', () => {
 
   it('欄をまたぐ問題で保存を止めている下書きは、消さない', () => {
     openIn2026('#/plan/income')
-    const add = screen.getAllByRole('button', { name: '今後の年収を追加', hidden: true })[0]
-    if (add === undefined) throw new Error('今後の年収を追加が無い')
+    const add = screen.getAllByRole('button', { name: '年収が変わる予定を追加', hidden: true })[0]
+    if (add === undefined) throw new Error('年収が変わる予定を追加が無い')
     fireEvent.click(add)
     const years = screen.getAllByRole<HTMLInputElement>('textbox', {
-      name: /^この年から/,
+      name: /^変わる年/,
       hidden: true,
     })
     const second = years[1]
@@ -483,7 +483,7 @@ describe('画面を開いたまま年をまたいだとき（T40）', () => {
     expect(screen.getByText('修正するまで保存されません')).toBeTruthy()
     comeBack(newYear)
     expect(screen.getByText('修正するまで保存されません')).toBeTruthy()
-    expect(screen.getAllByRole('textbox', { name: /^この年から/, hidden: true })).toHaveLength(2)
+    expect(screen.getAllByRole('textbox', { name: /^変わる年/, hidden: true })).toHaveLength(2)
     expect(notice()).toBeNull()
   })
 

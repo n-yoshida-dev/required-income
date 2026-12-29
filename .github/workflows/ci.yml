@@ -1,9 +1,13 @@
 name: CI
 
+# main への push で回すのは、公開の側（required-income。写しを main へ直接 push する）だけ。
+# 非公開のここでは、PR で、マージした形のまま同じ検査が通っているので、マージのあとは回さない（ジョブの if。
+# GitHub の無料の枠を減らさないため。確かめ直したいときは Actions の画面の「Run workflow」）
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # 同じブランチで新しい push があったら、走っている古いジョブを止める
 concurrency:
@@ -15,42 +19,8 @@ permissions:
 
 jobs:
   frontend:
-    name: frontend (lint / typecheck / test / build)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          # ローカルの .nvmrc と同じ版を使う（Vitest 4 は Node 22 以上が要る）
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 依存をインストール
-        run: npm ci
-
-      - name: フォーマット崩れがないか
-        run: npm run format:check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: 型チェック
-        run: npm run typecheck
-
-      - name: 単体テスト
-        run: npm run test
-
-      - name: ビルド
-        run: npm run build
-
-  e2e:
-    name: e2e (Playwright)
+    name: frontend (混入の検査 / lint / typecheck / test / build / e2e)
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -58,62 +28,14 @@ jobs:
         working-directory: frontend
 
     steps:
+      # 1 ジョブごとに 1 分へ切り上げて数えられるので、数秒の検査もこのジョブにまとめる
       - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
         with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 依存をインストール
-        run: npm ci
-
-      - name: ブラウザ（Chromium）を入れる
-        run: npx playwright install --with-deps chromium
-
-      - name: ビルド
-        run: npm run build
-
-      # ビルド済みを `vite preview` で出して通す（playwright.config.ts の webServer）
-      - name: 通しテスト
-        run: npm run e2e
-
-      - name: 落ちたときだけレポートを上げる
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: |
-            frontend/playwright-report/
-            frontend/test-results/
-          retention-days: 7
-
-  scripts:
-    name: scripts (node --test)
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-
-      # 公開の側へ写す道具と、実データの数値の集め方のテスト（Node の標準のテスト。依存は無い）。
-      # この ci.yml は公開の側にも写るが、公開の側には scripts/ が無いので、手順ごと飛ぶ
-      - name: 単体テスト
-        if: ${{ hashFiles('scripts/tests/*.test.mjs') != '' }}
-        run: node --test "scripts/tests/*.test.mjs"
-
-  no-private-data:
-    name: 実データが混入していないか
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v5
+          # PR では、マージした形のコミットとその 1 つ前（main の側）を比べて、変わったファイルを出す
+          fetch-depth: 2
 
       - name: 追跡対象に個人データが含まれていないことを確認
+        working-directory: .
         run: |
           # .gitignore は git add -f で貫通できるため、CI でも独立して検査する
           HITS=$(git ls-files | grep -E '(^|/)(PRIVATE\.md|CLAUDE\.local\.md|\.env(\..+)?)$|\.local\.(json|md)$|(^|/)data/private/' || true)
@@ -123,3 +45,77 @@ jobs:
             exit 1
           fi
           echo "個人データの混入なし"
+
+      # 文書だけの PR では、下のアプリの検査を飛ばす（上の混入の検査はいつも回す）
+      - name: 文書のほかに変更があるか
+        id: changes
+        working-directory: .
+        run: |
+          APP=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # 見られないときは全部回す。移したファイルは、消した側も数える（--no-renames）
+            if FILES=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD) && [ -n "$FILES" ] \
+              && ! grep -qvE '^(docs|logs|\.claude)/|^[^/]+\.md$' <<< "$FILES"; then
+              APP=false
+              echo "文書だけの変更なので、アプリの検査を飛ばす"
+            fi
+          fi
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.app == 'true'
+        with:
+          # ローカルの .nvmrc と同じ版を使う（Vitest 4 は Node 22 以上が要る）
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 依存をインストール
+        if: steps.changes.outputs.app == 'true'
+        run: npm ci
+
+      # 公開の側へ写す道具と、実データの数値の集め方のテスト（Node の標準のテスト。依存は無い）。
+      # この ci.yml は公開の側にも写るが、公開の側には scripts/ が無いので、手順ごと飛ぶ
+      - name: 単体テスト
+        if: hashFiles('scripts/tests/*.test.mjs') != '' && steps.changes.outputs.app == 'true'
+        working-directory: .
+        run: node --test "scripts/tests/*.test.mjs"
+
+      - name: フォーマット崩れがないか
+        if: steps.changes.outputs.app == 'true'
+        run: npm run format:check
+
+      - name: Lint
+        if: steps.changes.outputs.app == 'true'
+        run: npm run lint
+
+      - name: 型チェック
+        if: steps.changes.outputs.app == 'true'
+        run: npm run typecheck
+
+      - name: 単体テスト
+        if: steps.changes.outputs.app == 'true'
+        run: npm run test
+
+      - name: ビルド
+        if: steps.changes.outputs.app == 'true'
+        run: npm run build
+
+      - name: ブラウザ（Chromium）を入れる
+        if: steps.changes.outputs.app == 'true'
+        run: npx playwright install --with-deps chromium
+
+      # ビルド済みを `vite preview` で出して通す（playwright.config.ts の webServer）
+      - name: 通しテスト
+        if: steps.changes.outputs.app == 'true'
+        run: npm run e2e
+
+      - name: 落ちたときだけレポートを上げる
+        if: failure() && steps.changes.outputs.app == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

@@ -255,20 +255,28 @@ function sampleSession(today: YearMonth, storageProblem: StorageProblem | null):
   }
 }
 
+/** 自分の計画を始めたときに入っている子どもの人数 */
+const OWN_PLAN_CHILDREN = 1
+
 /**
  * 見本の世帯から、自分の計画を始める（SPEC §4.1「自分の数字で試す」）。
  *
  * 目標カードは空にして始める（見本のカードを持ち込まない。見本の数字と自分の数字が混ざらないように。
  * 見本に家・車などのカードが増えても外し漏れないよう、見本のカードを選り分けずに全部外す）。
  * ただし子どもの費用のカードは子ごとに付く物なので、家族に子がいれば、その子の雛形のカード（すべて公立・塾なし）を付ける。
+ * 子どもは 1 人から始める（見本は 2 人。2 人目がいる人だけ「子どもを追加」で足す。D64）。
  * 家族・暮らし・前提は見本の値を残し、直した欄の印は空（すべて既定値のまま）にする。
  * 案内（T21）を始める（どの区分も済んでいない。画面は「計画」の家族へ移る）
  */
 export function startOwnPlan(session: PlanSession): PlanSession {
   // 子どもの費用のカードは子ごとに付く（SPEC §2.1）ので、見本のカードを外したあと、子の数だけ雛形のカードを付け直す
-  const children = session.plan.children
+  const children = session.plan.children.slice(0, OWN_PLAN_CHILDREN)
   return {
-    plan: { ...session.plan, goals: syncChildCostGoals({ children, goals: [] }, appDefaults) },
+    plan: {
+      ...session.plan,
+      children,
+      goals: syncChildCostGoals({ children, goals: [] }, appDefaults),
+    },
     origin: 'saved',
     touched: [],
     storageProblem: null,
@@ -290,7 +298,7 @@ export function saveGuide(
 }
 
 /**
- * 自分の計画をやめて、見本の世帯に戻す（SPEC §4.2「見本の世帯に戻す」。T23・D46 の 1）。
+ * 自分の計画をやめて、見本の世帯に戻す（SPEC §4.2「入力を消して見本に戻す」。T23・D46 の 1）。
  *
  * 保存した自分の計画を消し、保存の無い端末ではじめて開いたときと同じ見本の世帯（`openAndEvaluate` の見本の道）にして計算する。
  * 保存を消せなかったときは見本にしない（`ok: false`）。見本にすると、開き直したときに消せなかった自分の計画が出て食い違うため。

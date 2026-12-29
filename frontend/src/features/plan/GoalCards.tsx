@@ -4,11 +4,11 @@
  * - 閉じたまま「毎月いくら」が読める。開くと入力とそのカードの帯（`expandGoal` の帯をそのまま並べる。児童手当を回す帯は除く）
  * - 上から、自分で足した目標のカード → 足せる物の行（`addGoals.ts`）→ 子どもの費用のカード（子ごとに付く物で、足した物ではないため下）
  * - 足す：行を押すと、その 1 つだけを聞く画面（`AddGoalForm.tsx`）へ移る。足したカードは閉じて入る（T46・D55）
- * - 欄：先に決める 2〜3 個を出し、残りは「詳しく入力」の畳みに入れる（足す画面と同じ `GoalInputs`）
+ * - 欄：先に決める 3〜4 個（一度きりは 5 個）を出し、残りは「詳細入力」の畳みに入れる（足す画面と同じ `GoalInputs`）。「すでに貯めた額」は畳みに入れない（D61）
  * - 消す：2 回押す（1 回目で「本当に削除」に変わる）。誤って押しても消えないように
  * - 家のカードは、開くと借入額の目安（借入額 ÷ 買う年の見込みの世帯年収。SPEC §3.7）も出す
  * - 大学資金・老後資金のカードは、開くと使う月の到達額とその内訳（児童手当・家計からの積立・すでに貯めた額）を出す
- * - 閉じた見出しの 2 行目に重さ（「外すと 61万円下がる」。オフのカードは「入れると」。基準の「いちばん高い段 998万円」は節の頭に 1 回だけ。SPEC §3.8・§4.2・T11）。
+ * - 閉じた見出しの 2 行目に重さ（「外すと、必要な年収が 61万円下がる」。オフのカードは「入れると」。基準の「全部かなえるのに必要な年収（家族の合計） 998万円 ピークの 2032〜2034年」は並びの上に 1 回だけ（D63）。SPEC §3.8・§4.2・T11）。
  *   計算は `useGoalImpacts` が後から出す。数字は呼び出し側から受け取るだけ
  */
 
@@ -70,12 +70,13 @@ import { goalName } from '../shared/goalNames'
 import { addChoices, type AddChoice } from './addGoals'
 import { Fold } from './Fold'
 import { FUND_DIGITS, fundRows } from './fundRows'
-import { cardMonthly, goalBands, goalFund } from './goalCard'
+import { cardMonthly, cardShortSaving, goalBands, goalFund, shortSaving } from './goalCard'
 import { impactForCard, impactText, peakText, type ComputedImpacts } from './impactText'
 import { INPUT_LIMITS } from './inputLimits'
 import { purchaseYearNote } from './purchaseYearNote'
 import { fieldState, type GoalInputEditor, type PlanEditor } from './planEditor'
 import { cramRowIssueKey, hasFieldIssue } from './planIssues'
+import { MORE_INPUTS_LABEL } from './sectionWords'
 import { touchedKey } from './touched'
 
 /** 自由入力のカードの型の選択肢 */
@@ -111,8 +112,8 @@ const CARD_NOTICE_KINDS: readonly Notice['kind'][] = [
 
 /** 大学資金の児童手当の選択肢 */
 const ALLOWANCE_CHOICES: readonly { value: 'allocate' | 'keep'; label: string }[] = [
-  { value: 'allocate', label: '回す' },
-  { value: 'keep', label: '回さない' },
+  { value: 'allocate', label: '使う' },
+  { value: 'keep', label: '使わない' },
 ]
 
 /** 大学資金の進路の名前（D37） */
@@ -147,6 +148,9 @@ const UNIVERSITY_VEHICLES: readonly { value: UniversityGoal['vehicle']; label: s
   { value: 'childNisa', label: 'NISA' },
   { value: 'deposit', label: '預金' },
 ]
+
+/** 「貯め方」の欄の目印（知らせのボタンから開くときに探す） */
+const VEHICLE_CLASS = 'card__vehicle'
 
 /** 老後資金の置き場の選択肢 */
 const RETIREMENT_VEHICLES: readonly { value: RetirementGoal['vehicle']; label: string }[] = [
@@ -207,6 +211,16 @@ const CAR_REPLACEMENTS: readonly { value: 'replace' | 'keep'; label: string }[] 
   { value: 'keep', label: '買い替えない' },
 ]
 
+/** 並びの上の「必要な年収」に添えること。どれも `peak` と同じ計算の結果から作る */
+export type PeakContext = {
+  /** その段が続く年（「2032〜2034年」）。段が無ければ null */
+  years: string | null
+  /** 目標が全部この額に入っているか。計算から外した目標や、階段の終わりより後の目標があれば false */
+  countsAll: boolean
+  /** 年収・生活費・家賃のどれかが仮の数字のままか（`defaultInputs`） */
+  tentative: boolean
+}
+
 type Props = {
   editor: PlanEditor
   /** 開いているカードの id */
@@ -217,14 +231,25 @@ type Props = {
   notices: readonly Notice[]
   /** カードの重さと、その元にした計画（`useGoalImpacts`） */
   impacts: ComputedImpacts
-  /** 最後に計算できた計画のいちばん高い段（節の頭に基準として 1 回だけ出す）。計算できていなければ null */
+  /** 最後に計算できた計画のいちばん高い段（並びの上に基準として 1 回だけ出す）。計算できていなければ null */
   peak: PeakGross | null
+  /** その段の年と、額の断り */
+  peakContext: PeakContext
   /** 足せる物の行を押した（その 1 つだけを聞く画面へ移る） */
   onAdd: (choice: AddChoice) => void
 }
 
 /** 目標カードのかたまり */
-export function GoalCards({ editor, openIds, onToggle, notices, impacts, peak, onAdd }: Props) {
+export function GoalCards({
+  editor,
+  openIds,
+  onToggle,
+  notices,
+  impacts,
+  peak,
+  peakContext,
+  onAdd,
+}: Props) {
   // 働く大人がいない計画は、働き方を選ぶと出るので「届かない」と言わない（T43）
   const peakLabel = peak === null || noWorkerIn(notices) ? null : peakText(peak)
   const { plan } = editor
@@ -232,21 +257,10 @@ export function GoalCards({ editor, openIds, onToggle, notices, impacts, peak, o
   const own = plan.goals.filter((goal) => goal.kind !== 'childCost')
   const childCosts = plan.goals.filter((goal) => goal.kind === 'childCost')
 
-  /** カードの並び 1 つ。重さの基準（いちばん高い段）は、上にある方の頭に 1 回だけ出す */
-  const cards = (id: string, heading: string, goals: readonly Goal[], withPeak: boolean) => (
+  /** カードの並び 1 つ */
+  const cards = (id: string, heading: string, goals: readonly Goal[]) => (
     <section className="plan__section" aria-labelledby={id}>
-      {/* 「結果」と同じ計算の結果から同時に出るので、後から出て下を動かすことはない */}
-      <div className="plan__goals-head">
-        <h2 id={id}>{heading}</h2>
-        {peakLabel === null || !withPeak ? null : (
-          <p className="plan__peak">
-            必要な年収（ピーク時）{' '}
-            <span className={peakLabel.solved ? 'plan__peak-value num' : undefined}>
-              {peakLabel.amount}
-            </span>
-          </p>
-        )}
-      </div>
+      <h2 id={id}>{heading}</h2>
       <ul className="cards">
         {goals.map((goal) => (
           <li key={goal.id} id={`goal-${goal.id}`}>
@@ -271,10 +285,39 @@ export function GoalCards({ editor, openIds, onToggle, notices, impacts, peak, o
 
   return (
     <>
-      {own.length === 0 ? null : cards('plan-goals', '目標', own, true)}
-      <section className="plan__section" aria-label="目標を追加">
-        {/* 1 つも無いあいだは、題（「やりたいこと」）がこの並びの見出しになる */}
-        {own.length === 0 ? null : <h2>続けて追加</h2>}
+      {/* カードの重さ（「外すと、必要な年収が ◯万円下がる」）の基準。どの並びの上にもあり、1 つの並びの額には読めない（D63）。
+          「結果」と同じ計算の結果から同時に出るので、後から出て下を動かすことはない */}
+      {peakLabel === null || plan.goals.length === 0 ? null : (
+        <div className={peakContext.tentative ? 'plan__peak is-tentative' : 'plan__peak'}>
+          {/* 入っていない目標があるあいだは「全部」と言わない。仮の数字のままなら「結果」「試算」と同じ「仮」の印（D56） */}
+          <p className="plan__peak-label">
+            {peakContext.tentative ? (
+              <span className="tag">
+                仮<span className="visually-hidden">の数字で計算しています</span>
+              </span>
+            ) : null}
+            <span>
+              {!peakContext.countsAll ? '' : own.length === 0 ? '今の暮らしに' : '全部かなえるのに'}
+              必要な年収（家族の合計）
+            </span>
+          </p>
+          <p className="plan__peak-line">
+            <span className={peakLabel.solved ? 'plan__peak-value num' : 'plan__peak-value'}>
+              {peakLabel.amount}
+            </span>
+            {peakContext.years === null ? null : (
+              <span>
+                {peakLabel.solved ? 'ピークの ' : ''}
+                <span className="num">{peakContext.years}</span>
+              </span>
+            )}
+          </p>
+        </div>
+      )}
+      {own.length === 0 ? null : cards('plan-goals', '目標', own)}
+      <section className="plan__section" aria-labelledby="plan-add">
+        {/* 足した目標の並びと同じ名前（家・車）が並ぶので、1 つも無いあいだも「足す物」だと見出しで言う */}
+        <h2 id="plan-add">目標を追加</h2>
         <ul>
           {addChoices(plan).map((choice) => (
             <li key={choice.key}>
@@ -288,9 +331,7 @@ export function GoalCards({ editor, openIds, onToggle, notices, impacts, peak, o
           ))}
         </ul>
       </section>
-      {childCosts.length === 0
-        ? null
-        : cards('plan-child-costs', '子どもの費用', childCosts, own.length === 0)}
+      {childCosts.length === 0 ? null : cards('plan-child-costs', '子どもの費用', childCosts)}
     </>
   )
 }
@@ -313,7 +354,13 @@ function GoalCard({
 }) {
   const { plan } = editor
   const bands = goalBands(plan, goal, appDefaults, masterTables)
-  const monthly = bands.ok ? cardMonthly(bands.bands, plan.baseYearMonth) : null
+  const base = plan.baseYearMonth
+  const soonMonths = appDefaults.notices.onceSoonMonths.value
+  const monthly = bands.ok ? cardMonthly(bands.bands, base) : null
+  // 貯める期間が短い積立は、毎月払う額に読めないように、残りの月数と合計で出す（T59）
+  const short = bands.ok ? cardShortSaving(goal, bands.bands, base, soonMonths) : null
+  const nisaNotices = notices.filter((notice) => notice.kind === 'nisaLimit')
+  const otherNotices = notices.filter((notice) => notice.kind !== 'nisaLimit')
   const name = goalName(goal, plan)
   // 重さは、計算の元にしたカードと中身が同じときだけ渡ってくる（`impactForCard`）
   const weight = impact === null ? null : impactText(impact)
@@ -330,9 +377,11 @@ function GoalCard({
       <summary className="card__summary">
         <span className="card__name">{name === '' ? '（名前なし）' : name}</span>
         <span className="card__monthly num">
-          {monthly === null
-            ? '—'
-            : `${monthly.income ? '収入 ' : ''}月 ${formatMan(monthly.monthly, { digits: 1 })}`}
+          {short !== null
+            ? `あと${short.months}か月で ${formatMan(short.total, { digits: 1 })}`
+            : monthly === null
+              ? '—'
+              : `${monthly.income ? '収入 ' : ''}月 ${formatMan(monthly.monthly, { digits: 1 })}`}
         </span>
         {/* 2 行目はいつも置く。重さは後から出るので、出る前も空の 1 行で高さを取っておく（下の物を動かさない） */}
         <span className="card__sub">
@@ -342,9 +391,12 @@ function GoalCard({
               ' '
             ) : (
               <>
-                {weight.lead}{' '}
+                {weight.lead}
                 {weight.amount === null ? null : (
-                  <span className="card__impact-value num">{weight.amount}</span>
+                  <>
+                    {' '}
+                    <span className="card__impact-value num">{weight.amount}</span>
+                  </>
                 )}
                 {weight.tail}
               </>
@@ -356,28 +408,36 @@ function GoalCard({
       <div className="card__body">
         <GoalInputs goal={goal} editor={editor} />
 
+        {/* 上の欄（入れる物）と、下の並び（計算した物）の境目 */}
+        <h3 className="card__result">計算の結果</h3>
         {bands.ok ? (
           <ul className="card__bands" aria-label={`${name}の内訳`}>
             {/* 児童手当を回す分（earmarked）は必要な年収に入らないので、帯の並びに入れず、下の到達額の中に置く */}
             {bands.bands
               .filter((band) => band.kind !== 'earmarked')
-              .map((band, index) => (
-                <li key={`${band.label}-${index}`}>
-                  {/* 子ごとのカードの中では、帯の名前の「（◯人目）」を省く（カードの名前に出ている） */}
-                  <span>
-                    {goal.kind === 'childCost' || goal.kind === 'university'
-                      ? withoutChildOrder(band.label)
-                      : band.label}
-                  </span>
-                  <span className="num">
-                    {band.kind === 'income' ? '収入 ' : ''}月{' '}
-                    {formatMan(band.monthly, { digits: 1 })}
-                  </span>
-                  <span className="card__period">
-                    {formatYearMonth(band.from)}〜{formatEndExclusive(band.to)}
-                  </span>
-                </li>
-              ))}
+              .map((band, index) => {
+                const saving = shortSaving(goal, band, base, soonMonths)
+                return (
+                  <li key={`${band.label}-${index}`}>
+                    {/* 子ごとのカードの中では、帯の名前の「（◯人目）」を省く（カードの名前に出ている） */}
+                    <span>
+                      {goal.kind === 'childCost' || goal.kind === 'university'
+                        ? withoutChildOrder(band.label)
+                        : band.label}
+                    </span>
+                    <span className="num">
+                      {saving === null
+                        ? `${band.kind === 'income' ? '収入 ' : ''}月 ${formatMan(band.monthly, { digits: 1 })}`
+                        : formatMan(saving.total, { digits: 1 })}
+                    </span>
+                    <span className="card__period">
+                      {saving === null
+                        ? `${formatYearMonth(band.from)}〜${formatEndExclusive(band.to)}`
+                        : `${formatEndExclusive(band.to)}まで`}
+                    </span>
+                  </li>
+                )
+              })}
           </ul>
         ) : hasFieldIssue(editor.issues, goal.id) ? null : (
           // 欄の下に理由が出ている（学年が逆など）ときは、同じ誤りを帯の所に重ねて出さない
@@ -391,18 +451,48 @@ function GoalCard({
           <FundFacts goal={goal} plan={plan} bands={bands.bands} />
         ) : null}
 
-        {notices.length === 0 ? null : (
+        {otherNotices.length === 0 ? null : (
           <ul className="card__notices">
-            {noticeLines(notices).map((line, index) => (
+            {noticeLines(otherNotices).map((line, index) => (
               <li key={index}>{line}</li>
             ))}
           </ul>
+        )}
+        {/* NISA の上限の知らせは、変える欄を開くボタンをすぐ下に置くので、ほかの知らせの後にまとめる（T58） */}
+        {nisaNotices.length === 0 ? null : (
+          <div className="card__nisa">
+            <ul className="card__notices">
+              {noticeLines(nisaNotices).map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="card__change"
+              onClick={(event) => openVehicle(event.currentTarget)}
+            >
+              貯め方を変える
+            </button>
+          </div>
         )}
 
         <CardActions goal={goal} editor={editor} />
       </div>
     </details>
   )
+}
+
+/**
+ * 押したボタンと同じカードの「貯め方」の欄を開いて、選んである所へフォーカスを移す。
+ * 畳みの開閉は `Fold` が `toggle` で受ける（「次へ」が誤りの欄を開くときと同じ）
+ */
+function openVehicle(button: HTMLElement): void {
+  const choice = button.closest('.card')?.querySelector<HTMLElement>(`.${VEHICLE_CLASS} :checked`)
+  if (choice === null || choice === undefined) return
+  const fold = choice.closest('details')
+  if (fold !== null) fold.open = true
+  choice.focus({ preventScroll: true })
+  if (typeof choice.scrollIntoView === 'function') choice.scrollIntoView({ block: 'center' })
 }
 
 /** 種類ごとの欄。カードの中と、足す前に 1 つだけ聞く画面（`AddGoalForm.tsx`）で同じ物を使う */
@@ -426,7 +516,7 @@ export function GoalInputs({ goal, editor }: { goal: Goal; editor: GoalInputEdit
 /** 先に決める欄に続けて置く、残りの欄の畳み。欄をまたぐ問題が出る欄は入れないので、自分からは開かない */
 function MoreInputs({ children }: { children: ReactNode }) {
   return (
-    <Fold summary="詳しく入力" forceOpen={false}>
+    <Fold summary={MORE_INPUTS_LABEL} forceOpen={false}>
       {children}
     </Fold>
   )
@@ -511,14 +601,12 @@ function CustomGoalInputs({ goal, editor }: { goal: CustomGoal; editor: GoalInpu
             value={goal.at}
             onChange={(at) => set('at', { ...goal, at })}
           />
-          <MoreInputs>
-            <MoneyField
-              label="すでに貯めた額"
-              {...state('saved')}
-              value={goal.saved}
-              onChange={(saved) => set('saved', { ...goal, saved })}
-            />
-          </MoreInputs>
+          <MoneyField
+            label="すでに貯めた額"
+            {...state('saved')}
+            value={goal.saved}
+            onChange={(saved) => set('saved', { ...goal, saved })}
+          />
         </>
       )}
     </div>
@@ -532,6 +620,10 @@ function HomeGoalInputs({ goal, editor }: { goal: HomeGoal; editor: GoalInputEdi
   const key = (field: string) => touchedKey('goals', goal.id, field)
   const state = (field: string) => fieldState(editor, key(field))
   const set = (field: string, next: HomeGoal) => editor.set(key(field), withGoal(plan, next))
+  // 端数を丸めない（丸めて減った額をそのまま入れると、足りない扱いになる）。下の「頭金＋諸費用」と同じ桁
+  const upfront = formatMan(homeUpfrontCost(goal, appDefaults.home.closingCostRate.value), {
+    digits: 4,
+  })
 
   return (
     <div className="card__inputs">
@@ -558,6 +650,16 @@ function HomeGoalInputs({ goal, editor }: { goal: HomeGoal; editor: GoalInputEdi
         value={goal.downPayment}
         onChange={(downPayment) => set('downPayment', { ...goal, downPayment })}
       />
+      {/* もう買った家は頭金を払い終えていて、計算に使わない（T44） */}
+      {homeAlreadyBought(goal, base) ? null : (
+        <MoneyField
+          label="すでに貯めた額"
+          {...state('saved')}
+          note={`頭金と諸費用を合わせた${upfront}のうち、もう用意できている額です。`}
+          value={goal.saved}
+          onChange={(saved) => set('saved', { ...goal, saved })}
+        />
+      )}
       <MoreInputs>
         <IntegerField
           label="ローンの年数"
@@ -575,15 +677,6 @@ function HomeGoalInputs({ goal, editor }: { goal: HomeGoal; editor: GoalInputEdi
           value={goal.monthlyUpkeep}
           onChange={(monthlyUpkeep) => set('monthlyUpkeep', { ...goal, monthlyUpkeep })}
         />
-        {/* もう買った家は頭金を払い終えていて、計算に使わない（T44） */}
-        {homeAlreadyBought(goal, base) ? null : (
-          <MoneyField
-            label="すでに貯めた額"
-            {...state('saved')}
-            value={goal.saved}
-            onChange={(saved) => set('saved', { ...goal, saved })}
-          />
-        )}
       </MoreInputs>
     </div>
   )
@@ -620,6 +713,14 @@ function CarGoalInputs({ goal, editor }: { goal: CarGoal; editor: GoalInputEdito
         value={goal.price}
         onChange={(price) => set('price', { ...goal, price })}
       />
+      {payment.type === 'cash' && !carAlreadyOwned(goal, base) ? (
+        <MoneyField
+          label="すでに貯めた額"
+          {...state('saved')}
+          value={goal.saved}
+          onChange={(saved) => set('saved', { ...goal, saved })}
+        />
+      ) : null}
       <MoreInputs>
         <ChoiceField
           label="払い方"
@@ -677,14 +778,6 @@ function CarGoalInputs({ goal, editor }: { goal: CarGoal; editor: GoalInputEdito
             onChange={(years) => set('replaceEveryYears', { ...goal, replaceEveryYears: years })}
           />
         )}
-        {payment.type === 'cash' && !carAlreadyOwned(goal, base) ? (
-          <MoneyField
-            label="すでに貯めた額"
-            {...state('saved')}
-            value={goal.saved}
-            onChange={(saved) => set('saved', { ...goal, saved })}
-          />
-        ) : null}
       </MoreInputs>
     </div>
   )
@@ -889,7 +982,7 @@ function HomeLoanFacts({ goal, plan }: { goal: HomeGoal; plan: LifePlan }) {
     <dl className="card__facts">
       <div>
         <dt>頭金＋諸費用</dt>
-        <dd className="num">{formatMan(upfront, { digits: 1 })}</dd>
+        <dd className="num">{formatMan(upfront, { digits: 4 })}</dd>
       </div>
       <div>
         <dt>借入額</dt>
@@ -903,7 +996,7 @@ function HomeLoanFacts({ goal, plan }: { goal: HomeGoal; plan: LifePlan }) {
       {check === null ? null : (
         <div className={check.over ? 'is-over' : undefined}>
           {/* 見込み年収を見た年（買う月の年。12 月に今年の家を入れると翌年。T37） */}
-          <dt>{homePurchaseMonth(goal, plan.baseYearMonth).year}年の年収の</dt>
+          <dt>借入額は{homePurchaseMonth(goal, plan.baseYearMonth).year}年の年収の</dt>
           <dd className="num">
             {check.ratio === null ? '—' : `${check.ratio.toFixed(1)}倍`}
             <span className="card__limit">目安 {limit}倍まで</span>
@@ -951,9 +1044,15 @@ function UniversityGoalInputs({ goal, editor }: { goal: UniversityGoal; editor: 
         value={goal.targetAmount}
         onChange={(targetAmount) => set('targetAmount', { ...goal, targetAmount })}
       />
+      <MoneyField
+        label="すでに貯めた額"
+        {...state('saved')}
+        value={goal.saved}
+        onChange={(saved) => set('saved', { ...goal, saved })}
+      />
       <MoreInputs>
         <ChoiceField
-          label="児童手当"
+          label="児童手当を大学資金に"
           touched={state('allocateChildAllowance').touched}
           value={goal.allocateChildAllowance ? 'allocate' : 'keep'}
           options={ALLOWANCE_CHOICES}
@@ -966,16 +1065,11 @@ function UniversityGoalInputs({ goal, editor }: { goal: UniversityGoal; editor: 
         />
         <ChoiceField
           label="貯め方"
+          className={VEHICLE_CLASS}
           touched={state('vehicle').touched}
           value={goal.vehicle}
           options={UNIVERSITY_VEHICLES}
           onChange={(vehicle) => set('vehicle', { ...goal, vehicle })}
-        />
-        <MoneyField
-          label="すでに貯めた額"
-          {...state('saved')}
-          value={goal.saved}
-          onChange={(saved) => set('saved', { ...goal, saved })}
         />
       </MoreInputs>
     </div>
@@ -992,12 +1086,6 @@ function RetirementGoalInputs({ goal, editor }: { goal: RetirementGoal; editor: 
 
   return (
     <div className="card__inputs">
-      <MoneyField
-        label="目標額"
-        {...state('targetAmount')}
-        value={goal.targetAmount}
-        onChange={(targetAmount) => set('targetAmount', { ...goal, targetAmount })}
-      />
       {/* この年の 1 月の前まで（前の年の 12 月まで）積み立てる */}
       <IntegerField
         label="使い始める年"
@@ -1008,19 +1096,26 @@ function RetirementGoalInputs({ goal, editor }: { goal: RetirementGoal; editor: 
         value={goal.byYear}
         onChange={(byYear) => set('byYear', { ...goal, byYear })}
       />
+      <MoneyField
+        label="目標額"
+        {...state('targetAmount')}
+        value={goal.targetAmount}
+        onChange={(targetAmount) => set('targetAmount', { ...goal, targetAmount })}
+      />
+      <MoneyField
+        label="すでに貯めた額"
+        {...state('saved')}
+        value={goal.saved}
+        onChange={(saved) => set('saved', { ...goal, saved })}
+      />
       <MoreInputs>
         <ChoiceField
           label="貯め方"
+          className={VEHICLE_CLASS}
           touched={state('vehicle').touched}
           value={goal.vehicle}
           options={RETIREMENT_VEHICLES}
           onChange={(vehicle) => set('vehicle', { ...goal, vehicle })}
-        />
-        <MoneyField
-          label="すでに貯めた額"
-          {...state('saved')}
-          value={goal.saved}
-          onChange={(saved) => set('saved', { ...goal, saved })}
         />
       </MoreInputs>
     </div>

@@ -33,6 +33,11 @@ export type GoalSummary = {
   period: string | null
   /** 貯まり具合（0〜1）。出さないカードは null */
   progress: number | null
+  /**
+   * すでに貯めた額（`progress` と同じ行にだけ出す。D65）。`man` は万円の数字だけ。
+   * 家は価格でなく頭金と諸費用に対する額なので、`label` で「貯めた頭金」と言う
+   */
+  saved: { label: '貯めた額' | '貯めた頭金'; man: string } | null
   /** 見直しで外したカード */
   enabled: boolean
 }
@@ -60,7 +65,7 @@ function details(
   base: YearMonth,
   children: LifePlan['children'],
   defaults: Pick<AppDefaults, 'home'>,
-): Pick<GoalSummary, 'amount' | 'period' | 'progress'> {
+): Pick<GoalSummary, 'amount' | 'period' | 'progress' | 'saved'> {
   switch (goal.kind) {
     case 'custom':
       return goal.amountType === 'monthly'
@@ -68,47 +73,51 @@ function details(
             amount: { monthly: true, man: manNumber(goal.amount, { digits: 1 }) },
             period: `${formatYearMonth(goal.from)}〜${formatEndExclusive(goal.to)}`,
             progress: null,
+            saved: null,
           }
         : {
             amount: once(goal.amount),
             period: formatYearMonth(goal.at),
-            progress: ratio(goal.saved, goal.amount),
+            ...savings(goal.saved, goal.amount),
           }
     case 'university':
       // 期限は高校 3 年の 3 月（積み立てる最後の月）。もう過ぎていれば出さない
       return {
         amount: once(goal.targetAmount),
         period: universityUntil(goal.childId, children, base),
-        progress: ratio(goal.saved, goal.targetAmount),
+        ...savings(goal.saved, goal.targetAmount),
       }
     case 'retirement':
       // 期限は `byYear` の前年の 12 月（積み立てる最後の月）
       return {
         amount: once(goal.targetAmount),
         period: `〜${formatEndExclusive(retirementUseMonth(goal))}`,
-        progress: ratio(goal.saved, goal.targetAmount),
+        ...savings(goal.saved, goal.targetAmount),
       }
     case 'home':
       return {
         amount: once(goal.price),
         period: `${goal.purchaseYear}年`,
-        progress: homeAlreadyBought(goal, base)
-          ? null
-          : ratio(goal.saved, homeUpfrontCost(goal, defaults.home.closingCostRate.value)),
+        ...(homeAlreadyBought(goal, base)
+          ? NO_SAVINGS
+          : savings(
+              goal.saved,
+              homeUpfrontCost(goal, defaults.home.closingCostRate.value),
+              '貯めた頭金',
+            )),
       }
     case 'car':
       return {
         amount: once(goal.price),
         period: `${goal.purchaseYear}年`,
-        progress:
-          goal.payment.type === 'cash' && !carAlreadyOwned(goal, base)
-            ? ratio(goal.saved, goal.price)
-            : null,
+        ...(goal.payment.type === 'cash' && !carAlreadyOwned(goal, base)
+          ? savings(goal.saved, goal.price)
+          : NO_SAVINGS),
       }
     case 'childCost':
       // 金額は年ごとに変わる（学年・塾の行）ので 1 つに決まらず、出さない（毎月いくらは「計画」のカードが出す）。
       // 期限は高校を出る月（その子どもの費用の帯が終わる月）。もう出ていれば出さない。貯まり具合は無い（積立の型でない）
-      return { amount: null, period: childCostUntil(goal, children, base), progress: null }
+      return { amount: null, period: childCostUntil(goal, children, base), ...NO_SAVINGS }
   }
 }
 
@@ -140,18 +149,34 @@ function universityUntil(
   return compareYearMonth(end, base) <= 0 ? null : `〜${formatEndExclusive(end)}`
 }
 
+/**
+ * 目標額と貯めた額の小数の桁（1 円まで）。上下に並べて比べるので、どちらも入れた額のまま出す。
+ * 丸めると、少し足りない 299.96万円が「300万円」と、届いたように見える（D65）
+ */
+const COMPARED_DIGITS = 4
+
 /** 一度に払う金額（毎月でない）の見せ方 */
 function once(yen: number): GoalSummary['amount'] {
-  return { monthly: false, man: manNumber(yen) }
+  return { monthly: false, man: manNumber(yen, { digits: COMPARED_DIGITS }) }
 }
 
-/** 貯まり具合。目標額が 0 なら出さない。貯まり過ぎは 1 で止める */
-function ratio(saved: number, target: number): number | null {
-  if (target <= 0) return null
-  return Math.min(1, saved / target)
+/** 貯まり具合を出さないカード */
+const NO_SAVINGS: Pick<GoalSummary, 'progress' | 'saved'> = { progress: null, saved: null }
+
+/** 貯まり具合と貯めた額。目標額が 0 なら出さない。貯まり具合は貯まり過ぎを 1 で止め、額は入れたまま出す */
+function savings(
+  saved: number,
+  target: number,
+  label: '貯めた額' | '貯めた頭金' = '貯めた額',
+): Pick<GoalSummary, 'progress' | 'saved'> {
+  if (target <= 0) return NO_SAVINGS
+  return {
+    progress: Math.min(1, saved / target),
+    saved: { label, man: manNumber(saved, { digits: COMPARED_DIGITS }) },
+  }
 }
 
-/** 貯まり具合（0〜1）を画面に出す %。四捨五入するが、届いていないうちは 100 にしない（299 万円 ÷ 300 万円は 99。T44） */
+/** 貯まり具合（0〜1）を読み上げに出す %。四捨五入するが、届いていないうちは 100 にしない（299 万円 ÷ 300 万円は 99。T44） */
 export function progressPercent(progress: number): number {
   return progress >= 1 ? 100 : Math.min(99, Math.round(progress * 100))
 }

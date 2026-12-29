@@ -25,8 +25,8 @@
   --ink-disabled: #a3aebb; /* 押せない・打てない物の線と字（見本のままの「計画」） */
   /* 「試算」の階段に重ねる今の計画の線（案の墨の線より薄い。貯まり具合の棒の残りと同じ色で、地と 3:1） */
   --compare-line: var(--track);
-  /* 入力：既定値のままの欄は添える字の色、直した欄は本文の字（T6） */
-  --field-default-ink: var(--ink-soft);
+  /* 入力：既定値のままの欄は添える字より薄い字、直した欄は本文の字（T6・D64） */
+  --field-default-ink: #69768c; /* 仮の値のままの数字。直した字との差を付けつつ、白い欄の上で 4.5:1 以上（4.59） */
   --field-touched-ink: var(--ink);
   --field-bg: var(--surface);
   --field-line: var(--track);
@@ -44,11 +44,12 @@
   --size-hero-unit: 1.375rem;
   --size-lead: 1.0625rem;
   --size-body: 1rem;
+  --size-subhead: 1.1875rem; /* 区分の中の小見出し（「本人」「子ども」「目標を追加」）。項目名（1rem）と見分ける */
   --size-title: 1.375rem; /* 「計画」の区分の題（T21。「試算」は使わない） */
   --size-num: 1.0625rem; /* 本文の中の数字 */
   --size-num-mid: 1.1875rem; /* 目標の金額・換算の金額 */
   --size-review-answer: 2.25rem; /* 「試算」の必要な年収 */
-  --size-num-large: 1.625rem; /* 内訳の必要な年収・今の年収で足りているときの金額 */
+  --size-num-large: 1.625rem; /* 内訳の必要な年収・今の年収で足りているときの金額・「計画」の目標の上の必要な年収 */
   --size-mid: 0.875rem; /* 内訳の行・埋め方の名前・ボタン・「計画」の添える字（判断に使う数字なので 14px） */
   --size-small: 0.8125rem; /* 「結果」の添える字・「計画」の保存の注 */
   --size-tiny: 0.75rem; /* 断り書き・範囲・タブ。これより小さくしない */
@@ -74,8 +75,9 @@
   --radius-button: 0.5rem;
   /* 入力欄の幅 */
   --input-number: 6.5rem;
-  --input-year: 4.5rem;
-  --input-month: 3.5rem;
+  --input-year: 4.25rem;
+  --input-month: 4rem; /* 2 桁の月が、右の矢印に隠れずに入る幅 */
+  --unit-width: 3.25rem; /* いちばん長い単位「万円/月」。単位が短くても幅を残し、欄の左右を縦にそろえる */
   --input-text: 12rem;
   --input-municipality: 15.5rem;
   --field-pad: 0.25rem 0.5rem;
@@ -98,6 +100,8 @@
   background: var(--paper);
   /* ラジオ・チェックも墨（ブラウザ既定の青を 4 つ目の色にしない） */
   accent-color: var(--ink);
+  /* 中身が伸びて画面の右にスクロールの帯が出ても、本文が左へずれないように、はじめから場所を取る */
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -560,7 +564,7 @@ button {
   color: var(--ink);
 }
 
-.is-tentative :is(.review__lead, .review__amount) {
+.is-tentative :is(.review__lead, .review__amount, .plan__peak-value) {
   color: var(--ink-soft);
 }
 
@@ -903,6 +907,14 @@ button {
   font-size: var(--size-num);
 }
 
+/* 足りない額が無いときは、上の行と同じく金額を右端に置く */
+.breakdown__expect > :only-child {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
 .breakdown__lack {
   color: var(--short-ink);
   font-weight: 700;
@@ -965,7 +977,7 @@ button {
 
 /* 見直しで外した目標：「計画」のオフのカードと同じく、字を添える字の色に（濃さは 4.5:1 を保つ） */
 .goals .is-off .goals__row,
-.goals .is-off .goals__pct {
+.goals .is-off .goals__saved :is(.num, .goals__unit) {
   color: var(--ink-soft);
 }
 
@@ -1015,7 +1027,7 @@ button {
 .goals__meta {
   grid-column: 1 / 3;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.75rem;
   font-size: var(--size-small);
   color: var(--ink-soft);
@@ -1025,17 +1037,18 @@ button {
   white-space: nowrap;
 }
 
-/* 貯まり具合：墨の棒と %。0% でも棒の全長が見える */
+/* 貯まり具合：墨の棒と、貯めた額。0 円でも棒の全長が見える */
 .goals__progress {
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
 }
 
 .goals__track {
   flex: 1;
+  align-self: center;
   height: 0.375rem;
   background: var(--track);
 }
@@ -1047,21 +1060,27 @@ button {
   background: var(--ink);
 }
 
-.goals__pct {
-  min-width: 2.5rem;
-  text-align: right;
-  color: var(--ink);
-  font-size: var(--size-tiny);
+.goals__saved {
+  white-space: nowrap;
 }
 
-.goals__pct .num {
+.goals__saved :is(.num, .goals__unit) {
+  color: var(--ink);
+}
+
+.goals__saved .num {
   margin-right: 0.0625rem;
   font-size: var(--size-num);
+}
+
+.goals__unit {
+  font-size: var(--size-tiny);
 }
 
 /* ---- 入力欄（features/shared/fields） ---- */
 
 .field {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 var(--gutter);
@@ -1089,6 +1108,61 @@ button {
 
 .choice__options {
   margin-left: auto;
+}
+
+.field__name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 項目名の横の「i」：見た目は小さく、押せる広さは 44px。広げた分は負の余白で戻し、行の高さと並びを変えない */
+.info {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  margin: -0.5rem -0.5rem -0.5rem -0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.info__mark {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 50%;
+  color: var(--ink-soft);
+  font-family: var(--font-num);
+  font-size: var(--size-tiny);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.info[aria-expanded='true'] .info__mark {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* 補足は行のすぐ下に重ねる（下の欄を動かさない） */
+.info__text {
+  position: absolute;
+  z-index: 7;
+  top: calc(100% - var(--gap-row));
+  left: 0;
+  max-width: min(100%, 22rem);
+  padding: var(--gap-row) 0.75rem;
+  border-radius: var(--radius-button);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--size-mid);
+  word-break: auto-phrase;
 }
 
 .field__label {
@@ -1196,10 +1270,14 @@ button {
   }
 }
 
-/* 既定値のままの欄は添える字の色（直した欄と見分ける） */
-.field.is-default .field__input,
-.choice.is-default .choice__option {
+/* 既定値のままの欄は薄い字（直した欄と見分ける）。打てない欄は地の上にあるので、読める濃さ（ink-soft）のまま */
+.field.is-default .field__input:not(:disabled) {
   color: var(--field-default-ink);
+}
+
+/* 選択肢の字は白い欄の上でなく地の上にあるので、添える字の濃さまでにする（それより薄いと 4.5:1 を下回る） */
+.choice.is-default .choice__option {
+  color: var(--ink-soft);
 }
 
 /* 既定値のままの欄を押すと中が空になり、既定値はこの字で残る（押す前と同じ色に見せる） */
@@ -1213,11 +1291,16 @@ button {
   color: var(--ink-soft);
 }
 
+.field__control > .field__unit:last-child {
+  min-width: var(--unit-width);
+}
+
+/* 欄の下の文は左から読ませる（右寄せで折り返すと、行の頭がばらばらになる） */
 .field__error,
 .field__note {
   grid-column: 1 / -1;
+  margin-top: 0.25rem;
   font-size: var(--size-mid);
-  text-align: right;
   /* 文節の切れ目で折り返す（Chromium だけで効き、ほかのブラウザでは無視される） */
   word-break: auto-phrase;
 }
@@ -1227,13 +1310,24 @@ button {
   font-weight: 700;
 }
 
+/* 誤りのある欄：枠を太い墨にし、打った字も濃くする（どの欄のことかを、文だけに頼らない） */
+.field.has-error .field__input {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--field-touched-ink);
+}
+
 .field__note {
   color: var(--ink-soft);
 }
 
+.choice__option input {
+  margin: 0;
+}
+
 .choice__option {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: 0.375rem;
   align-items: center;
   min-height: var(--tap-min);
   white-space: nowrap;
@@ -1365,7 +1459,7 @@ button {
 /* 区分の中の小見出し（「子」「本人」「パートナー」） */
 .plan__subhead {
   margin: 0;
-  font-size: var(--size-body);
+  font-size: var(--size-subhead);
   font-weight: 700;
 }
 
@@ -1374,6 +1468,7 @@ button {
  * 行（.plan__person）は並びの中に溶かし（display: contents）、欄は毎回 1 列目から新しい行に置く
  */
 .plan__people {
+  --unit-width: 0;
   display: grid;
   /* 右の列は「外す」が 1 つも無くても幅を残す（大人が 1 人のとき、本人の欄が子の欄より右へずれないように）。2 回押しの長い字のときは広がる */
   grid-template-columns: minmax(0, 1fr) minmax(var(--person-remove-width), auto);
@@ -1387,6 +1482,50 @@ button {
 
 .plan__person > .field {
   grid-column: 1;
+  column-gap: var(--gap-row);
+}
+
+/* 大人の欄は年だけ。子の「年・月」の年の列とそろえるため、右に月の分を空ける */
+.plan__person .field__input--number {
+  width: var(--input-year);
+}
+
+.plan__person > .field:not(:has(.field__input--month)) .field__control {
+  padding-right: calc(var(--gap-row) * 2 + var(--input-month) + var(--size-mid));
+}
+
+/* 幅の狭いスマホ：「パートナー」が割れないよう、「外す」を詰める */
+@media (max-width: 23.375rem) {
+  .plan__people {
+    --person-remove-width: 2.9375rem;
+  }
+
+  .plan__person > .plan__remove {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* いちばん狭い幅（320px）：「1人目」を 1 行に保つため、欄の中と間を詰める */
+@media (max-width: 22.4rem) {
+  .plan__people {
+    --input-year: 3.5rem;
+    --input-month: 3.5rem;
+    --field-pad: 0.25rem;
+    --gap-row: 0.25rem;
+  }
+
+  .plan__person .field__label {
+    white-space: nowrap;
+  }
+
+  /* 市区町村：欄のほうを縮めて、項目名を 1 行に保つ */
+  .field:has(.field__input--municipality) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .field:has(.field__input--municipality) .field__label {
+    white-space: nowrap;
+  }
 }
 
 .plan__person > .plan__remove {
@@ -1398,7 +1537,7 @@ button {
   margin-top: var(--gap-row);
 }
 
-/* 畳み（「詳しく入力」「計算の前提（変えなくても大丈夫）」）。開閉の印は目標カードと同じ。線・枠は足さない */
+/* 畳み（「詳細入力」「計算の前提（変えなくても大丈夫）」）。開閉の印は目標カードと同じ */
 .fold__summary {
   display: flex;
   align-items: center;
@@ -1421,27 +1560,30 @@ button {
   content: '▾';
 }
 
+/* 開いた中身は左の線と字下げでくくる（どこからどこまでが開いた分か、どこを押したかを見失わないように。D64） */
 .fold__body {
   display: grid;
   min-width: 0;
+  margin-left: 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--rule);
 }
 
-/* 「戻る」「次へ」：中身の下に 1 行。左に線の「戻る」、右に塗りの「次へ」（残りの幅いっぱい） */
-.plan__steps {
-  display: grid;
-  gap: var(--gap-row);
+.fold[open] > .fold__summary {
+  font-weight: 600;
 }
 
+/* 「戻る」「次へ」の 1 行。左に線の「戻る」、右に塗りの「次へ」（残りの幅いっぱい） */
 .plan__step-buttons {
   display: flex;
   gap: var(--gap-row);
 }
 
 /*
- * 目標の区分（T46・D55）：最後のボタンを、下のタブのすぐ上に留める。中身が短くても同じ所に来るよう、ページの高さを画面に合わせる
+ * どの区分も（T46・D55・D64）：次へ進むボタンを、下のタブのすぐ上に留める。中身が短くても同じ所に来るよう、ページの高さを画面に合わせる
  * （app__main の余白のうち、下の 2rem は留めたボタンの分として使う）
  */
-.plan.is-docked {
+.plan {
   display: flex;
   flex-direction: column;
   min-height: calc(
@@ -1460,7 +1602,7 @@ button {
 }
 
 /* 留めたボタンの裏に、フォーカスした欄・送った先のカードが隠れないように */
-.is-docked :is(input, select, button, summary, li) {
+.plan :is(input, select, button, summary, li, .info) {
   scroll-margin-bottom: calc(var(--tabs-height) + 5rem);
 }
 
@@ -1542,12 +1684,35 @@ button {
 
 .plan__section h2 {
   margin: 0;
-  font-size: var(--size-lead);
+  font-size: var(--size-subhead);
 }
 
 .plan__block {
   display: grid;
   min-width: 0;
+}
+
+/* 大人 1 人ぶんの収入：人が替わる所に線を引き、項目は見出しより字下げする（本人とパートナーの境目。D64） */
+.plan__block--person {
+  padding-left: 0.75rem;
+}
+
+.plan__block--person > .plan__subhead {
+  margin-left: -0.75rem;
+}
+
+.plan__block--person + .plan__block--person {
+  position: relative;
+  padding-top: var(--gap-section);
+}
+
+.plan__block--person + .plan__block--person::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--rule);
 }
 
 /* 足す・外すの並ぶ行（子・見込み） */
@@ -1565,14 +1730,27 @@ button {
 
 .plan__outlook {
   display: grid;
+  gap: var(--gap-row);
+  padding-top: var(--gap-row);
+}
+
+/* 年収が変わる予定 1 つ（年・年収・外す）。欄はほかの行と同じ列にそろえ、「外す」は組の最後に置く */
+.plan__change {
+  display: grid;
+  padding-bottom: var(--gap-row);
+  border-bottom: 1px solid var(--rule);
+}
+
+.plan__change > .plan__remove {
+  justify-self: end;
 }
 
 /* 今年以前の見込みの段（計算に使われない）は添える字の色 */
-.plan__row.is-past {
+.plan__change.is-past {
   color: var(--ink-soft);
 }
 
-.plan__row.is-past .field__input {
+.plan__change.is-past .field__input {
   color: var(--ink-soft);
 }
 
@@ -1580,7 +1758,8 @@ button {
   font-size: var(--size-mid);
 }
 
-/* 足す・外す・消す・知らせを閉じる：墨の線のボタン（入口の塗りのボタンより 1 段弱く） */
+/* 足す・外す・消す・知らせを閉じる・貯め方を変える：墨の線のボタン（入口の塗りのボタンより 1 段弱く） */
+.card__change,
 .moved__close,
 .plan__add,
 .plan__remove {
@@ -1594,6 +1773,7 @@ button {
 }
 
 /* 押せない物（見本のままの「計画」）：線と字を押せない色に落とす */
+.card__change:disabled,
 .plan__add:disabled,
 .plan__remove:disabled,
 .home__start:disabled,
@@ -1684,7 +1864,7 @@ button {
   align-items: baseline;
 }
 
-/* 重さ（「外すと 61万円下がる」）：言葉は添える字、差の数字だけ字の色。色で目立たせない（朱は見込みで届かない所だけ） */
+/* 重さ（「外すと、必要な年収が 61万円下がる」）：言葉は添える字、差の数字だけ字の色。色で目立たせない（朱は見込みで届かない所だけ） */
 .card__impact {
   margin-left: auto;
   color: var(--ink-soft);
@@ -1700,30 +1880,55 @@ button {
   color: inherit;
 }
 
-/* 目標の節の頭：見出しを左、重さの基準（「いちばん高い段 998万円」）を右。基準は 1 回だけ */
-.plan__goals-head {
+/* 目標の並びの上：カードの重さの基準（「全部かなえるのに必要な年収（家族の合計） 998万円 ピークの 2032〜2034年」）。1 回だけ（D63） */
+.plan__peak {
+  color: var(--ink-soft);
+  font-size: var(--size-mid);
+}
+
+.plan__peak p {
+  margin: 0;
+}
+
+.plan__peak-label {
+  display: flex;
+  gap: var(--gap-row);
+  align-items: center;
+}
+
+.plan__peak-line {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--gutter);
   align-items: baseline;
-  justify-content: space-between;
 }
 
-.plan__peak {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: var(--size-mid);
+.plan__peak-line > span {
   white-space: nowrap;
 }
 
 .plan__peak-value {
   color: var(--ink);
+  font-size: var(--size-num-large);
+  font-weight: 700;
 }
 
+/* 開いた目標の中身も、畳み（.fold__body）と同じ左の線でくくる（どこまでがこの目標か。D64） */
 .card__body {
   display: grid;
   gap: var(--gap-row);
-  padding-bottom: var(--gutter);
+  margin: 0 0 var(--gutter) 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--rule);
+}
+
+/* 入れる欄と、計算した並びの境目 */
+.card__result {
+  margin: var(--gap-row) 0 0;
+  padding-top: var(--gutter);
+  border-top: 1px solid var(--rule);
+  font-size: var(--size-mid);
+  font-weight: 700;
 }
 
 .card__bands,
@@ -1750,6 +1955,12 @@ button {
   word-break: auto-phrase;
 }
 
+.card__nisa {
+  display: grid;
+  gap: var(--gap-row);
+  justify-items: start;
+}
+
 .card__actions {
   display: flex;
   justify-content: space-between;
@@ -1762,10 +1973,6 @@ button {
   gap: 0.25rem;
   align-items: center;
   min-height: var(--tap-min);
-}
-
-.card__pending {
-  color: var(--ink-soft);
 }
 
 /* 家のカードの数字（頭金＋諸費用・借入額・年収の何倍か。T7）。目安を超えた行だけ足りない色にする */
@@ -1844,7 +2051,7 @@ button {
   min-height: var(--tap-min);
 }
 
-.card__grades.is-default .field__input {
+.card__grades.is-default .field__input:not(:disabled) {
   color: var(--field-default-ink);
 }
 
@@ -2036,7 +2243,7 @@ button {
 }
 
 .review__section h2 {
-  font-size: var(--size-lead);
+  font-size: var(--size-subhead);
 }
 
 .review__goals {
@@ -2082,8 +2289,21 @@ button {
  */
 .review__knobs {
   display: grid;
-  justify-items: end;
   gap: var(--gap-row);
+}
+
+.review__knob {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--gap-row);
+}
+
+/* 値の名前（「買う年」「価格」）。上の目標の名前の字の頭にそろえる */
+.review__knob-name {
+  padding-left: 1.625rem;
+  color: var(--ink-soft);
+  font-size: var(--size-mid);
 }
 
 @media (min-width: 30rem) {
@@ -2092,12 +2312,11 @@ button {
     justify-content: space-between;
   }
 
-  .review__knobs .knob--time {
+  .review__knobs .review__knob--time {
     grid-column: 1;
-    justify-self: start;
   }
 
-  .review__knobs .knob--amount {
+  .review__knobs .review__knob--amount {
     grid-column: 2;
   }
 }

@@ -90,8 +90,6 @@ export type Assumptions = {
 /** 目標カード 1 枚。`kind` で中身が決まる */
 export type Goal = UniversityGoal | RetirementGoal | HomeGoal | CarGoal | ChildCostGoal | CustomGoal
 
-export type GoalKind = Goal['kind']
-
 /** どのカードにもある項目 */
 type GoalBase = {
   id: GoalId

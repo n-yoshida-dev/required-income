@@ -33,38 +33,56 @@ const impact = (
       : { kind: 'unavailable' },
 })
 
-/** カードの 2 行目の文字（画面と同じ並び：「外すと 61万円下がる」） */
+/** カードの 2 行目の文字（画面と同じ並び：「外すと、必要な年収が 61万円下がる」） */
 const line = (value: GoalImpact): string | null => {
   const text = impactText(value)
-  return text === null ? null : `${text.lead} ${text.amount ?? ''}${text.tail}`
+  return text === null
+    ? null
+    : `${text.lead}${text.amount === null ? '' : ` ${text.amount}`}${text.tail}`
 }
 
 describe('impactText：オンのカード（外すと）', () => {
   it('下がる・上がる・変わらないを言葉で言う', () => {
-    expect(line(impact('remove', solved(9980000), solved(9370000)))).toBe('外すと 61万円下がる')
-    expect(line(impact('remove', solved(9980000), solved(10110000)))).toBe('外すと 13万円上がる')
-    expect(line(impact('remove', solved(9980000), solved(9980000)))).toBe('外しても 変わらない')
+    expect(line(impact('remove', solved(9980000), solved(9370000)))).toBe(
+      '外すと、必要な年収が 61万円下がる',
+    )
+    expect(line(impact('remove', solved(9980000), solved(10110000)))).toBe(
+      '外すと、必要な年収が 13万円上がる',
+    )
+    expect(line(impact('remove', solved(9980000), solved(9980000)))).toBe(
+      '外しても、必要な年収は変わらない',
+    )
   })
 
   it('差は「結果」に出る四捨五入した万円どうしの引き算（円の差の四捨五入ではない）', () => {
     // 998.4 → 998、997.6 → 998。円の差は 0.8 万円だが、画面の数字どうしは同じなので「変わらない」
-    expect(line(impact('remove', solved(9984000), solved(9976000)))).toBe('外しても 変わらない')
+    expect(line(impact('remove', solved(9984000), solved(9976000)))).toBe(
+      '外しても、必要な年収は変わらない',
+    )
     // 998.6 → 999、998.4 → 998。円の差は 0.2 万円でも、画面の数字どうしは 1 万円違う
-    expect(line(impact('remove', solved(9986000), solved(9984000)))).toBe('外すと 1万円下がる')
+    expect(line(impact('remove', solved(9986000), solved(9984000)))).toBe(
+      '外すと、必要な年収が 1万円下がる',
+    )
   })
 
   it('4 桁の差もカンマ付きの万円', () => {
     expect(line(impact('remove', solved(30000000), solved(18000000)))).toBe(
-      '外すと 1,200万円下がる',
+      '外すと、必要な年収が 1,200万円下がる',
     )
   })
 })
 
 describe('impactText：オフのカード（入れると）', () => {
   it('入れたときの差を出す', () => {
-    expect(line(impact('add', solved(10050000), solved(12300000)))).toBe('入れると 225万円上がる')
-    expect(line(impact('add', solved(10050000), solved(9900000)))).toBe('入れると 15万円下がる')
-    expect(line(impact('add', solved(9820000), solved(9820000)))).toBe('入れても 変わらない')
+    expect(line(impact('add', solved(10050000), solved(12300000)))).toBe(
+      '入れると、必要な年収が 225万円上がる',
+    )
+    expect(line(impact('add', solved(10050000), solved(9900000)))).toBe(
+      '入れると、必要な年収が 15万円下がる',
+    )
+    expect(line(impact('add', solved(9820000), solved(9820000)))).toBe(
+      '入れても、必要な年収は変わらない',
+    )
   })
 })
 

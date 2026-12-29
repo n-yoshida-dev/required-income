@@ -76,15 +76,15 @@ test('生活費を消して空のまま下のタブで移っても、消す前�
   await expect(living).toHaveValue('40')
 })
 
-// 既定値のままの欄を押して打つと、打った数字だけが入る（本人の指摘：家族の生まれ年の欄を押して打つと、元の数字に足されていた）。
+// 既定値のままの欄を押して打つと、打った数字だけが入る（本人の指摘：家族構成の欄を押して打つと、元の数字に足されていた）。
 // 単体テストは change の出来事で確かめるので、ここでは押して 1 字ずつ打つ（キーボードの打ち方）で確かめる。
 
-test('家族の生まれ年：見本のままの欄を押して打つと、打った年だけが入り、打たずに離れると元に戻る', async ({
+test('家族構成：見本のままの欄を押して打つと、打った年だけが入り、打たずに離れると元に戻る', async ({
   page,
 }) => {
   await page.goto('./')
   await page.getByRole('button', { name: '自分の数字で試す' }).click()
-  const family = page.getByRole('region', { name: '家族の生まれ年' })
+  const family = page.getByRole('region', { name: '家族構成' })
   const self = family.getByRole('textbox', { name: /^本人\s*の生まれ年/ })
   const partner = family.getByRole('textbox', { name: /^パートナー\s*の生まれ年/ })
 

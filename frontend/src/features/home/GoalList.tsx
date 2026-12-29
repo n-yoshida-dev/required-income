@@ -1,7 +1,7 @@
 /**
  * 目標の一覧（SPEC §4.1 の 3）。目標・金額・期限・貯まり具合を並べ、押すと「計画」のそのカードへ移る（`?goal=<id>`）。
  *
- * 1 行の形（DESIGN.md「目標の一覧」）：名前と金額を 1 行目、期限と貯まり具合を 2 行目。右端の「>」が押せる合図。
+ * 1 行の形（DESIGN.md「目標の一覧」）：名前と金額を 1 行目、期限・貯まり具合の棒・貯めた額を 2 行目（% は棒の読み上げだけ。D65）。右端の「>」が押せる合図。
  * 年でまとめず、区切り線も引かない。
  */
 
@@ -44,9 +44,12 @@ export function GoalList({ goals }: Props) {
                     >
                       <i style={{ '--p': goal.progress } as CSSProperties} />
                     </span>
-                    <span className="goals__pct" aria-hidden="true">
-                      <span className="num">{progressPercent(goal.progress)}</span>%
-                    </span>
+                    {goal.saved === null ? null : (
+                      <span className="goals__saved">
+                        {goal.saved.label} <span className="num">{goal.saved.man}</span>
+                        <span className="goals__unit">万円</span>
+                      </span>
+                    )}
                   </span>
                 )}
               </span>

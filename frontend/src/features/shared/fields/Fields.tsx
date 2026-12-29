@@ -21,6 +21,7 @@ import {
   searchMunicipalities,
   type Municipality,
 } from '../municipality'
+import { InfoTip } from '../InfoTip'
 import { parseNumber } from './parseNumber'
 
 /** 円 → 万円の割り算の数 */
@@ -44,6 +45,8 @@ type BaseProps = {
   touched: boolean
   /** 欄の外で見つかった問題（年が逆など）。あれば欄の下に出す */
   issue?: string | null
+  /** 項目名の横の「i」で出す補足（数え方など。知りたい人だけが開く） */
+  info?: string
 }
 
 /** ラベル・入力・理由の枠。既定値のままの欄には `is-default` を付ける */
@@ -54,6 +57,7 @@ function FieldRow({
   touched,
   error,
   note,
+  info,
   children,
 }: {
   id: string
@@ -63,6 +67,7 @@ function FieldRow({
   error: string | null
   /** 欄の下に出す短い補足（自治体の名前など） */
   note?: string | null
+  info?: string
   children: ReactNode
 }) {
   const className = ['field', touched ? 'is-touched' : 'is-default', error ? 'has-error' : null]
@@ -70,11 +75,16 @@ function FieldRow({
     .join(' ')
   return (
     <div className={className} data-touched={touched}>
-      <label className="field__label" htmlFor={id}>
-        {label}
-        {labelHidden === undefined ? null : <span className="visually-hidden">{labelHidden}</span>}
-        {touched ? null : <span className="visually-hidden">（初期値のまま）</span>}
-      </label>
+      <span className="field__name">
+        <label className="field__label" htmlFor={id}>
+          {label}
+          {labelHidden === undefined ? null : (
+            <span className="visually-hidden">{labelHidden}</span>
+          )}
+          {touched ? null : <span className="visually-hidden">（仮の値のまま）</span>}
+        </label>
+        {info === undefined ? null : <InfoTip label={label} text={info} />}
+      </span>
       <span className="field__control">{children}</span>
       {error ? (
         <p className="field__error" role="alert">
@@ -122,6 +132,7 @@ function NumberField({
   unit,
   rule,
   note,
+  info,
 }: BaseProps & {
   value: number
   onChange: (value: number) => void
@@ -170,6 +181,7 @@ function NumberField({
       touched={touched}
       error={error ?? issue ?? null}
       note={note}
+      info={info}
     >
       <input
         id={id}
@@ -303,7 +315,7 @@ export function IntegerField(
       !Number.isInteger(value)
         ? '整数で入力してください'
         : value < min || value > max
-          ? `${min}〜${max} にしてください`
+          ? `${min}〜${max}${rest.unit}にしてください`
           : null,
     grouping: false,
     inputMode: 'numeric',
@@ -467,11 +479,14 @@ export function ChoiceField<T extends string>({
   options,
   onChange,
   stacked = false,
+  className: extraClass,
 }: Omit<BaseProps, 'issue'> & {
   value: T | null
   options: readonly { value: T; label: ReactNode }[]
   onChange: (value: T) => void
   stacked?: boolean
+  /** 外から欄を探すときの目印 */
+  className?: string
 }) {
   const name = useId()
   const labelId = `${name}-label`
@@ -479,6 +494,7 @@ export function ChoiceField<T extends string>({
     'choice',
     stacked ? 'choice--stacked' : null,
     touched ? 'is-touched' : 'is-default',
+    extraClass ?? null,
   ]
     .filter((part) => part !== null)
     .join(' ')
@@ -490,7 +506,7 @@ export function ChoiceField<T extends string>({
         {value === null ? (
           <span className="visually-hidden">（選んでいない）</span>
         ) : touched ? null : (
-          <span className="visually-hidden">（初期値のまま）</span>
+          <span className="visually-hidden">（仮の値のまま）</span>
         )}
       </span>
       <span className="choice__options">
@@ -519,7 +535,7 @@ function municipalityText(code: string, touched: boolean): string {
 /** 市区町村の欄の下の補足 */
 function municipalityNote(code: string, touched: boolean): string {
   if (describeMunicipality(code) !== null) return '税金と社会保険の計算に使います'
-  return touched ? '一覧に無いコード' : '空のままでも、おおよその額で計算します'
+  return touched ? '一覧に無いコード' : '税金の計算に使います。空のままでも計算できます'
 }
 
 /**

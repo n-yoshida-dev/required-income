@@ -12,9 +12,6 @@ export const SELF_NAME = '本人'
 /** 2 人目の大人の呼び方 */
 export const PARTNER_NAME = 'パートナー'
 
-/** 大人の並び（先頭が本人）の呼び方 */
-export const ADULT_NAMES = [SELF_NAME, PARTNER_NAME] as const
-
 /** 大人の並びの番号から呼び方を出す（先頭は本人、それ以外はパートナー。大人は 2 人まで） */
 export function adultName(index: number): string {
   return index === 0 ? SELF_NAME : PARTNER_NAME

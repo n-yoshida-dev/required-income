@@ -11,6 +11,15 @@ const BASE_URL = `http://${HOST}:${PORT}/`
 /** CI（GitHub Actions）の中か */
 const isCI = Boolean(process.env.CI)
 
+/**
+ * クラウドの Claude Code の会話の中か。中のときだけ、入れ物に始めから入っているブラウザを使う
+ * （@playwright/test が求める版と違い、`playwright install` もしないため。理由は KNOWLEDGE.md の 2026-12-24）
+ */
+const isClaudeCloud = process.env.CLAUDE_CODE_REMOTE === 'true'
+
+/** クラウドの入れ物にある、CI と同じ軽い版（headless shell）の置き場 */
+const CLOUD_BROWSER = '/opt/pw-browsers/chromium_headless_shell'
+
 /** ビルド済み（dist）を出すコマンド。CI はビルドを別の手順で済ませるので、出すだけにする */
 const preview = `npm run preview -- --host ${HOST} --port ${PORT} --strictPort`
 
@@ -28,6 +37,7 @@ export default defineConfig({
     locale: 'ja-JP',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    ...(isClaudeCloud && { launchOptions: { executablePath: CLOUD_BROWSER } }),
   },
   // 同じ通しテストを、スマホの幅（既定の 390×844）と PC の幅（1280px）の 2 つで回す。CI の `npm run e2e` がそのまま両方を回す
   projects: [

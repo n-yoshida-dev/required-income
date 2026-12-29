@@ -8,8 +8,8 @@
 
 import { useEffect, useState } from 'react'
 
-/** 確かめの状態が元に戻るまでの時間（ミリ秒） */
-const CONFIRM_RESET_MS = 4000
+/** 確かめの状態が元に戻るまでの時間（ミリ秒）。ゆっくり読んで押す人が間に合うよう長めに取る（T57） */
+const CONFIRM_RESET_MS = 15000
 
 type Props = {
   /** 1 回目の言葉 */

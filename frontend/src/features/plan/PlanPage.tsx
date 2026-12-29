@@ -8,7 +8,7 @@
  *
  * 計画を持つのは呼び出し側（`app/router.tsx`）。ここは入力を並べ、直した計画の次の形を `onEdit` で渡すだけ。
  * 見本の世帯のままのときは入力を止め、「自分の数字で試す」を 1 つだけ出す（押すと目標カードの無い自分の計画が始まり、家族へ移る）。
- * 自分の計画のあいだは、目標のページのいちばん下に「見本の世帯に戻す」を出す（2 回押し。押すと保存を消して「結果」へ移る）。
+ * 自分の計画のあいだは、目標のページのいちばん下に「入力を消して見本に戻す」を出す（2 回押し。押すと保存を消して「結果」へ移る）。
  * 目標の区分では、足せる物の行を押すと `?add=<種類>` で 1 つだけを聞く画面になる（T46・D55）。ボタンを押すまで計画には入れない。
  * 「結果」の目標の一覧から `/plan/goals?goal=<id>` で来たら、そのカードを開いて見える所まで送る。
  */
@@ -25,7 +25,7 @@ import { AddGoalForm } from './AddGoalForm'
 import { addChoices, appendDraft, type GoalDraft } from './addGoals'
 import { FamilySection } from './FamilySection'
 import { followRetirementYear } from './followRetirement'
-import { GoalCards } from './GoalCards'
+import { GoalCards, type PeakContext } from './GoalCards'
 import { nextSection, previousSection, type Guide, type PlanSectionId } from './guide'
 import { IncomeSection } from './IncomeSection'
 import { LivingSection } from './LivingSection'
@@ -36,7 +36,6 @@ import {
   BACK_LABEL,
   FINISH_WITH_GOALS,
   FINISH_WITHOUT_GOALS,
-  GUIDE_DEFAULT_NOTE,
   GUIDE_PRIVACY_NOTE,
   nextLabel,
   SECTION_NOTES,
@@ -56,6 +55,8 @@ type Props = {
   evaluatedPlan: LifePlan
   /** 最後に計算できた計画のいちばん高い段（重さの基準。計算できていなければ null） */
   peak: PeakGross | null
+  /** その段の年と、額の断り */
+  peakContext: PeakContext
   touched: readonly string[]
   issues: PlanIssues
   /** `sample` なら見本の世帯のまま */
@@ -77,7 +78,7 @@ type Props = {
   onEdit: (plan: LifePlan, touched: string[]) => void
   /** 見本の世帯から自分の計画を始める */
   onStartOwn: () => void
-  /** 自分の計画の保存を消して見本の世帯に戻す。保存を消せず、戻せなかったら false */
+  /** 自分の計画の保存を消して、見本の世帯に戻す。保存を消せず、戻せなかったら false */
   onBackToSample: () => boolean
   /** 「次へ」でその区分を済みにする（案内のあいだだけ保存に残る） */
   onAdvance: (section: PlanSectionId) => void
@@ -106,6 +107,7 @@ export function PlanPage({
   plan,
   evaluatedPlan,
   peak,
+  peakContext,
   touched,
   issues,
   origin,
@@ -293,10 +295,13 @@ export function PlanPage({
         {BACK_LABEL}
       </button>
     )
-  const privacyNote = guide === null ? null : <p className="plan__privacy">{GUIDE_PRIVACY_NOTE}</p>
+  const privacyNote =
+    guide === null || section !== 'family' ? null : (
+      <p className="plan__privacy">{GUIDE_PRIVACY_NOTE}</p>
+    )
 
   return (
-    <div className={section === 'goals' ? 'plan is-docked' : 'plan'}>
+    <div className="plan">
       {isSample ? (
         <p className="plan__sample">
           <span className="tag">見本</span>
@@ -337,9 +342,6 @@ export function PlanPage({
             {title}
           </h1>
           {sectionNote === null ? null : <p className="plan__note">{sectionNote}</p>}
-          {guide !== null && section !== 'goals' ? (
-            <p className="plan__note">{GUIDE_DEFAULT_NOTE}</p>
-          ) : null}
         </header>
 
         {/* 見本のままなら入力を止める（見本の数字と自分の数字を混ぜない）。畳みとカードは開いて中を見られる */}
@@ -360,6 +362,7 @@ export function PlanPage({
               notices={notices}
               impacts={impacts}
               peak={peak}
+              peakContext={peakContext}
               onAdd={(choice) => void navigate(`/plan/goals?add=${choice.key}`)}
               onToggle={(goalId, open) =>
                 setOpenIds((current) => {
@@ -375,9 +378,11 @@ export function PlanPage({
       </section>
 
       {section !== 'goals' ? (
-        // 中身の下に 1 行：左に「戻る」、右に「次へ」。案内を終えたあとは「必要な年収を見る」だけ
-        <div className="plan__steps">
-          <div className="plan__step-buttons">
+        <>
+          {privacyNote}
+          {/* 左に「戻る」、右に「次へ」。案内を終えたあとは「必要な年収を見る」だけ。
+              どの区分でも下のタブのすぐ上に留める（欄を開いて中身が伸びても、次の操作が同じ所にある。D64） */}
+          <div className="plan__step-buttons plan__dock">
             {backButton}
             {isRevisit ? (
               <button type="button" className="plan__next" onClick={finish}>
@@ -389,11 +394,9 @@ export function PlanPage({
               </button>
             )}
           </div>
-          {privacyNote}
-        </div>
+        </>
       ) : (
         <>
-          {draft === null ? privacyNote : null}
           {/* 自分の計画のあいだだけ、足せる物の並びの下に控えめに置く（T23・D46 の 1）。入れた数字が消えるので 2 回押し */}
           {isSample || draft !== null ? null : (
             <div className="plan__back">
@@ -404,13 +407,12 @@ export function PlanPage({
               ) : null}
               <ConfirmButton
                 className="plan__remove"
-                label="見本の世帯に戻す"
-                confirmLabel="入力を消して見本に戻す"
+                label="入力を消して見本に戻す"
+                confirmLabel="本当に消して戻す"
                 onConfirm={backToSample}
               />
             </div>
           )}
-          {/* 目標だけは、中身が長くても次の操作が見えるよう、下のタブのすぐ上に留める（D55） */}
           <div className="plan__step-buttons plan__dock">
             {draft !== null ? (
               <button type="button" className="plan__prev" onClick={closeAdding}>

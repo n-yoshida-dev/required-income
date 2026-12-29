@@ -1,6 +1,6 @@
 /**
  * 「計画」の収入の区分（SPEC §4.2。T21）：大人ごとに 働き方・年収（自営業は所得）・副業の所得。
- * 畳み「詳しく入力」に 昇給率（年）・見込み（「この年からこの年収」）・退職の年齢（T31）。
+ * 畳み「詳細入力」に 昇給率（年）・見込み（「この年からこの年収」）・退職の年齢（T31）。
  *
  * 大人の小見出しは「本人」「パートナー」。ここには「外す」を置かない（外すのは家族の区分だけ）。
  * 働いていない大人には、年収・上がり方・見込みの欄を出さない（入れても使われないため。値は残す）。
@@ -12,6 +12,7 @@ import { ChoiceField, IntegerField, MoneyField, RateField } from '../shared/fiel
 import { Fold } from './Fold'
 import { INPUT_LIMITS } from './inputLimits'
 import { fieldState, type PlanEditor } from './planEditor'
+import { MORE_INPUTS_LABEL } from './sectionWords'
 import { touchedKey } from './touched'
 
 /** 働き方の選択肢 */
@@ -20,6 +21,13 @@ const WORK_STYLES: readonly { value: WorkStyle; label: string }[] = [
   { value: 'selfEmployed', label: '自営業' },
   { value: 'notWorking', label: '働いていない' },
 ]
+
+/** 項目名の横の「i」で出す補足（SPEC §2 の値の意味） */
+const INCOME_INFO = {
+  employee: '税金や社会保険料が引かれる前の金額です。賞与も含めます。',
+  selfEmployed: '売上から経費を引いた、税金や社会保険料が引かれる前の金額です。',
+  side: '副業の売上から経費を引いた、1か月あたりの金額です。',
+} as const
 
 /** 畳みの中に置く大人の項目（誤りがあれば畳みを開く） */
 const FOLDED_KEYS: readonly (keyof Adult)[] = ['raiseRate', 'outlookSteps', 'retirementAge']
@@ -77,7 +85,7 @@ function AdultIncome({
   )
 
   return (
-    <div className="plan__block">
+    <div className="plan__block plan__block--person">
       <h2 className="plan__subhead">{title}</h2>
       <ChoiceField
         label="働き方"
@@ -89,6 +97,9 @@ function AdultIncome({
       {working ? (
         <MoneyField
           label={adult.workStyle === 'selfEmployed' ? '所得（年）' : '年収（額面）'}
+          info={
+            adult.workStyle === 'selfEmployed' ? INCOME_INFO.selfEmployed : INCOME_INFO.employee
+          }
           {...state('annualIncome')}
           value={adult.annualIncome}
           onChange={(annualIncome) => onChange('annualIncome', { ...adult, annualIncome })}
@@ -99,28 +110,22 @@ function AdultIncome({
       <MoneyField
         label="副業の所得"
         perMonth
+        info={INCOME_INFO.side}
         {...state('sideMonthlyProfit')}
         value={adult.sideMonthlyProfit}
         onChange={(sideMonthlyProfit) =>
           onChange('sideMonthlyProfit', { ...adult, sideMonthlyProfit })
         }
       />
-      <Fold summary="詳しく入力" forceOpen={foldHasIssue}>
+      <Fold summary={MORE_INPUTS_LABEL} forceOpen={foldHasIssue}>
         {working ? (
-          <>
-            <RateField
-              label="昇給率（年）"
-              {...state('raiseRate')}
-              unit="%"
-              value={adult.raiseRate}
-              onChange={(raiseRate) => onChange('raiseRate', { ...adult, raiseRate })}
-            />
-            <OutlookSteps
-              adult={adult}
-              editor={editor}
-              onChange={(outlookSteps) => onChange('outlookSteps', { ...adult, outlookSteps })}
-            />
-          </>
+          <RateField
+            label="昇給率（年）"
+            {...state('raiseRate')}
+            unit="%"
+            value={adult.raiseRate}
+            onChange={(raiseRate) => onChange('raiseRate', { ...adult, raiseRate })}
+          />
         ) : null}
         <IntegerField
           label="退職年齢"
@@ -131,6 +136,14 @@ function AdultIncome({
           max={INPUT_LIMITS.retirementAge.max}
           onChange={(retirementAge) => onChange('retirementAge', { ...adult, retirementAge })}
         />
+        {/* 行が増えるのは畳みの最後だけにする（足しても、上の欄が動かない） */}
+        {working ? (
+          <OutlookSteps
+            adult={adult}
+            editor={editor}
+            onChange={(outlookSteps) => onChange('outlookSteps', { ...adult, outlookSteps })}
+          />
+        ) : null}
       </Fold>
     </div>
   )
@@ -159,9 +172,14 @@ function OutlookSteps({
     <div className="plan__outlook">
       {adult.outlookSteps.map((step, index) => (
         // 今年以前の年を入れた段は計算に使われない（今の年収は年収の欄が持つ）。消さずに薄く出す
-        <div key={index} className={step.year <= base.year ? 'plan__row is-past' : 'plan__row'}>
+        <div
+          key={index}
+          className={step.year <= base.year ? 'plan__change is-past' : 'plan__change'}
+          role="group"
+          aria-label={`年収が変わる予定の ${index + 1} つ目`}
+        >
           <IntegerField
-            label="この年から"
+            label="変わる年"
             touched={touched}
             unit="年"
             value={step.year}
@@ -170,7 +188,7 @@ function OutlookSteps({
             onChange={(year) => replace(index, { ...step, year })}
           />
           <MoneyField
-            label="この年収"
+            label="変更後の年収"
             touched={touched}
             value={step.annualIncome}
             onChange={(annualIncome) => replace(index, { ...step, annualIncome })}
@@ -205,7 +223,7 @@ function OutlookSteps({
           ])
         }
       >
-        今後の年収を追加
+        年収が変わる予定を追加
       </button>
     </div>
   )

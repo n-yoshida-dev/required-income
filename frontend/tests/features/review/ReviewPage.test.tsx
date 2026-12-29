@@ -198,7 +198,7 @@ describe('見直す（T12）', () => {
 
     // 自分の数字で試すと「計画」へ移る（見本のカードは持ち込まない）
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
-    expect(screen.getByRole('heading', { level: 1, name: '家族の生まれ年' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '家族構成' })).toBeTruthy()
     expect(stored().plan.goals.some((goal) => goal.kind === 'home')).toBe(false)
   })
 

@@ -33,6 +33,7 @@ export function LivingSection({ editor }: Props) {
         <MoneyField
           label="生活費"
           perMonth
+          info="家賃・保育料・教育費は含めません。"
           {...fieldState(editor, 'living.monthlyLivingCost')}
           value={plan.living.monthlyLivingCost}
           onChange={(monthlyLivingCost) =>
@@ -92,7 +93,7 @@ export function LivingSection({ editor }: Props) {
         <RateField
           label="住宅ローンの金利"
           unit="%"
-          note={`家の目標のローンで使います。初期値：${mortgageRateLabel}（${formatPercent(appDefaults.assumptions.mortgageRate.value)}）`}
+          note={`家の目標のローンで使います。仮の値：${mortgageRateLabel}（${formatPercent(appDefaults.assumptions.mortgageRate.value)}）`}
           {...fieldState(editor, 'assumptions.mortgageRate')}
           value={plan.assumptions.mortgageRate}
           onChange={(mortgageRate) =>

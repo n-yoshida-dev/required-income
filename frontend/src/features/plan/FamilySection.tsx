@@ -1,16 +1,16 @@
 /**
  * 「計画」の家族の区分（SPEC §4.2。T21）：大人（1〜2 人）と子の生まれ年。1 人 1 行。
  *
- * - 「本人 [1980] 年」「パートナー [1982] 年 [外す]」「1 人目 [2010] 年 [6] 月 [外す]」。「外す」はその人の行の右端に置く
+ * - 「本人 [1980] 年」「パートナー [1982] 年 [外す]」「1人目 [2010] 年 [6] 月 [外す]」。「外す」はその人の行の右端に置く
  * - 欄の読み上げの名前は「本人の生まれ年」のようにする（見える字は「本人」「パートナー」だけ）
  * - 大人が 1 人のときは、本人の行の下に「パートナーを追加」。子は小見出し「子ども」の下に行を並べ、最後に「子どもを追加」
+ * - 「外す」は 1 回押し（確かめは要らない、と本人が決めた。D64。外すと、その人の収入や費用のカードも消え、「追加」では最初の値から始まる）
  * - 働き方・年収などは収入の区分（`IncomeSection.tsx`）、市区町村は暮らしの区分（`LivingSection.tsx`）
  */
 
 import { appDefaults } from '../../data/appData'
 import { adultTemplate, childTemplate, syncChildCostGoals } from '../../domain/plan/defaults'
 import { adultName, PARTNER_NAME } from '../shared/adultNames'
-import { ConfirmButton } from '../shared/ConfirmButton'
 import { IntegerField, YearMonthField } from '../shared/fields/Fields'
 import { nextId } from '../shared/nextId'
 import { INPUT_LIMITS } from './inputLimits'
@@ -51,19 +51,19 @@ export function FamilySection({ editor }: Props) {
               />
               {/* 本人は外せない。パートナーの「外す」は同じ行の右端（どの人に掛かるかを行で分かるように） */}
               {index === 0 ? null : (
-                <ConfirmButton
+                <button
+                  type="button"
                   className="plan__remove"
-                  label="外す"
-                  confirmLabel="本当に外す"
-                  ariaLabel={`${name}を外す`}
-                  confirmAriaLabel={`${name}を本当に外す`}
-                  onConfirm={() =>
+                  aria-label={`${name}を外す`}
+                  onClick={() =>
                     editor.remove(touchedKey('adults', adult.id), {
                       ...plan,
                       adults: plan.adults.filter((other) => other.id !== adult.id),
                     })
                   }
-                />
+                >
+                  外す
+                </button>
               )}
             </div>
           )
@@ -99,7 +99,7 @@ export function FamilySection({ editor }: Props) {
         <div className="plan__people">
           {plan.children.map((child, index) => {
             const key = touchedKey('children', child.id, 'birth')
-            const order = `${index + 1} 人目`
+            const order = `${index + 1}人目`
             return (
               <div key={child.id} className="plan__person">
                 <YearMonthField
@@ -121,13 +121,11 @@ export function FamilySection({ editor }: Props) {
                     })
                   }
                 />
-                <ConfirmButton
+                <button
+                  type="button"
                   className="plan__remove"
-                  label="外す"
-                  confirmLabel="本当に外す"
-                  ariaLabel={`${order}の子どもを外す`}
-                  confirmAriaLabel={`${order}の子どもを本当に外す`}
-                  onConfirm={() => {
+                  aria-label={`${order}の子どもを外す`}
+                  onClick={() => {
                     // 子を外すと、その子の子どもの費用のカードも消える（SPEC §2.1）。カードの印もまとめて外す
                     const children = plan.children.filter((other) => other.id !== child.id)
                     const goals = syncChildCostGoals({ children, goals: plan.goals }, appDefaults)
@@ -140,7 +138,9 @@ export function FamilySection({ editor }: Props) {
                       goals,
                     })
                   }}
-                />
+                >
+                  外す
+                </button>
               </div>
             )
           })}

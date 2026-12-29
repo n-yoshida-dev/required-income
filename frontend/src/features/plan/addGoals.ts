@@ -50,13 +50,13 @@ export function addChoices(plan: LifePlan): AddChoice[] {
     if (plan.goals.some((goal) => goal.kind === 'university' && goal.childId === child.id)) {
       return []
     }
-    const name = `大学（${index + 1}人目）`
     return [
       {
         key: `university-${child.id}`,
-        name,
-        title: `${name}は、どの進路にしますか？`,
-        action: `${name}を追加`,
+        // 足したあとのカード・「結果」・「試算」と同じ呼び方
+        name: `大学資金（${index + 1}人目）`,
+        title: `大学（${index + 1}人目）は、どの進路にしますか？`,
+        action: `大学資金（${index + 1}人目）を追加`,
         goal: universityGoalTemplate(
           appDefaults,
           masterTables.universityCost,

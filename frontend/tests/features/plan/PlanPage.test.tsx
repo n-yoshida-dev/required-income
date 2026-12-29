@@ -29,9 +29,14 @@ function stored(): {
   return JSON.parse(raw) as ReturnType<typeof stored>
 }
 
-/** ラベルの書き出しで入力欄を探す（既定値のままの欄は「（初期値のまま）」が読み上げに付く） */
+/** ラベルの書き出しで入力欄を探す（既定値のままの欄は「（仮の値のまま）」が読み上げに付く） */
 function field(label: string): HTMLInputElement {
-  return screen.getByLabelText<HTMLInputElement>(new RegExp(`^${label}(（初期値のまま）)?$`))
+  return screen.getByLabelText<HTMLInputElement>(new RegExp(`^${label}(（仮の値のまま）)?$`))
+}
+
+/** 保存した子 */
+function storedChildren(): unknown[] {
+  return (stored().plan as unknown as { children: unknown[] }).children
 }
 
 /** 保存したカードの種類の並び */
@@ -68,6 +73,12 @@ function isTouchedRow(input: HTMLElement): boolean {
   return input.closest('[data-touched]')?.getAttribute('data-touched') === 'true'
 }
 
+/** 子を 1 人足して 2 人にする（自分の計画は子 1 人で始まる。D64）。済んだら家族の区分にいる */
+function addSecondChild(): void {
+  showSection('家族')
+  fireEvent.click(within(familyPage()).getByRole('button', { name: '子どもを追加' }))
+}
+
 /** 区分の帯から区分へ移る（T21。帯の字は「1 家族」「4 目標」。済んだ区分には読み上げの「済み」が付く） */
 function showSection(label: '家族' | '収入' | '暮らし' | '目標'): void {
   const nav = screen.getByRole('navigation', { name: '計画の区分' })
@@ -87,7 +98,7 @@ function startOwnFinished(): void {
 
 /** 家族の区分のページ（題で探す） */
 function familyPage(): HTMLElement {
-  return screen.getByRole('region', { name: '家族の生まれ年' })
+  return screen.getByRole('region', { name: '家族構成' })
 }
 
 describe('計画（T6）', () => {
@@ -113,9 +124,9 @@ describe('計画（T6）', () => {
     startOwnFinished()
 
     // 見本のカードは持ち込まず、すぐ保存される。家族と暮らしは既定値のまま。
-    // 子どもの費用のカードだけは子ごとに付く（見本の子 2 人ぶん。T9）
+    // 子は 1 人で始まり、子どもの費用のカードだけがその子に付く（T9・D64）
     expect(screen.queryByText('見本')).toBeNull()
-    expect(goalKinds()).toEqual(['childCost', 'childCost'])
+    expect(goalKinds()).toEqual(['childCost'])
     expect(stored().touched).toEqual([])
     showSection('暮らし')
     const living = field('生活費')
@@ -130,7 +141,7 @@ describe('計画（T6）', () => {
 
     showSection('目標')
     addGoal('そのほか', 'この目標を追加')
-    expect(goalKinds()).toEqual(['childCost', 'childCost', 'custom'])
+    expect(goalKinds()).toEqual(['childCost', 'custom'])
     const amount = field('月額')
     fireEvent.change(amount, { target: { value: '25' } })
     expect(stored().touched).toContain('goals.goal-1.amount')
@@ -200,13 +211,13 @@ describe('計画（T6）', () => {
     // 足したカードは子どもの費用のカード（子ごとに付く。T9）の後ろに入り、開いている
     const card = openCard()
     fireEvent.click(within(card).getByRole('checkbox', { name: '計算に含める' }))
-    expect((stored().plan.goals[2] as { enabled: boolean }).enabled).toBe(false)
+    expect((stored().plan.goals[1] as { enabled: boolean }).enabled).toBe(false)
 
     const remove = within(card).getByRole('button', { name: '削除' })
     fireEvent.click(remove)
-    expect(stored().plan.goals).toHaveLength(3)
+    expect(stored().plan.goals).toHaveLength(2)
     fireEvent.click(within(card).getByRole('button', { name: '本当に削除' }))
-    expect(goalKinds()).toEqual(['childCost', 'childCost'])
+    expect(goalKinds()).toEqual(['childCost'])
     expect(stored().touched.some((key) => key.startsWith('goals.goal-1'))).toBe(false)
   })
 
@@ -235,28 +246,24 @@ describe('計画（T6）', () => {
     expect(stored().touched).toContain('goals.goal-1.amount')
   })
 
-  it('子とパートナーの「外す」は 2 回押し。外すとその行の印も外れる', () => {
+  it('子とパートナーの「外す」は 1 回で外れる（確かめない。D64）。外すとその行の印も外れる', () => {
     render(<AppRouter />)
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
+    addSecondChild()
     const family = familyPage()
-    fireEvent.change(field('1 人目の子どもの生まれ年'), { target: { value: '2011' } })
+    fireEvent.change(field('1人目の子どもの生まれ年'), { target: { value: '2011' } })
     const childKey = stored().touched.find((key) => key.startsWith('children.'))
     expect(childKey).toBeTruthy()
 
-    fireEvent.click(within(family).getByRole('button', { name: '1 人目の子どもを外す' }))
-    // 1 回目では外さない
-    expect((stored().plan as unknown as { children: unknown[] }).children).toHaveLength(2)
-    expect(within(family).getByRole('button', { name: '2 人目の子どもを外す' })).toBeTruthy()
-    fireEvent.click(within(family).getByRole('button', { name: '1 人目の子どもを本当に外す' }))
-    expect(within(family).queryByRole('button', { name: '2 人目の子どもを外す' })).toBeNull()
+    fireEvent.click(within(family).getByRole('button', { name: '1人目の子どもを外す' }))
+    expect(storedChildren()).toHaveLength(1)
+    expect(within(family).queryByRole('button', { name: '2人目の子どもを外す' })).toBeNull()
     expect(stored().touched).not.toContain(childKey)
 
     fireEvent.click(within(family).getByRole('button', { name: '子どもを追加' }))
-    expect(within(family).getByRole('button', { name: '2 人目の子どもを外す' })).toBeTruthy()
+    expect(within(family).getByRole('button', { name: '2人目の子どもを外す' })).toBeTruthy()
 
     fireEvent.click(within(family).getByRole('button', { name: 'パートナーを外す' }))
-    expect(within(family).queryByRole('button', { name: 'パートナーを追加' })).toBeNull()
-    fireEvent.click(within(family).getByRole('button', { name: 'パートナーを本当に外す' }))
     expect(within(family).getByRole('button', { name: 'パートナーを追加' })).toBeTruthy()
     // 本人には「外す」が無い。パートナーを足すと、その行の右に「外す」が戻る
     expect(within(family).queryByRole('button', { name: '本人を外す' })).toBeNull()
@@ -265,13 +272,13 @@ describe('計画（T6）', () => {
     expect(within(family).getByRole('button', { name: 'パートナーを外す' })).toBeTruthy()
   })
 
-  it('家族は 1 人 1 行：見える字は「本人」「パートナー」「1 人目」で、読み上げは「本人の生まれ年」など（T21）', () => {
+  it('家族は 1 人 1 行：見える字は「本人」「パートナー」「1人目」で、読み上げは「本人の生まれ年」など（T21）', () => {
     render(<AppRouter />)
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
     const family = familyPage()
     expect(field('本人の生まれ年')).toBeTruthy()
     expect(field('パートナーの生まれ年')).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: '1 人目の子どもの生まれ月' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: '1人目の子どもの生まれ月' })).toBeTruthy()
     // 「外す」は、その人の欄と同じ行（同じ .plan__person）にある
     const partnerRow = field('パートナーの生まれ年').closest('.plan__person')
     expect(partnerRow?.querySelector('button')?.getAttribute('aria-label')).toBe('パートナーを外す')
@@ -280,23 +287,52 @@ describe('計画（T6）', () => {
     expect(within(family).queryByRole('heading', { name: '本人' })).toBeNull()
   })
 
-  it('2 回押しの確かめは、数秒で元に戻る（フォーカスが動かないブラウザでも）', () => {
+  it('2 回押しの確かめは、10 秒置いてから押しても効き、15 秒で元に戻る（T57）', () => {
     vi.useFakeTimers()
     try {
       render(<AppRouter />)
       fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
-      const family = familyPage()
-      fireEvent.click(within(family).getByRole('button', { name: '1 人目の子どもを外す' }))
-      expect(
-        within(family).getByRole('button', { name: '1 人目の子どもを本当に外す' }),
-      ).toBeTruthy()
+      showSection('目標')
+      fireEvent.click(screen.getByRole('button', { name: '入力を消して見本に戻す' }))
+      act(() => {
+        vi.advanceTimersByTime(10000)
+      })
+      expect(screen.getByRole('button', { name: '本当に消して戻す' })).toBeTruthy()
       act(() => {
         vi.advanceTimersByTime(5000)
       })
-      expect(within(family).getByRole('button', { name: '1 人目の子どもを外す' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: '入力を消して見本に戻す' })).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('2 回押しの確かめは、1 回目から 10 秒置いて押すと実際に消える（T57）', () => {
+    vi.useFakeTimers()
+    try {
+      render(<AppRouter />)
+      fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
+      showSection('目標')
+      fireEvent.click(screen.getByRole('button', { name: '入力を消して見本に戻す' }))
+      act(() => {
+        vi.advanceTimersByTime(10000)
+      })
+      fireEvent.click(screen.getByRole('button', { name: '本当に消して戻す' }))
+      expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('年収の「i」は、見本のままでも開き、もう一度押すと閉じる（D64）', () => {
+    window.location.hash = '#/plan/income'
+    render(<AppRouter />)
+    const info = screen.getAllByRole('button', { name: '年収（額面）の説明' })[0] as HTMLElement
+    fireEvent.pointerEnter(info, { pointerType: 'mouse' })
+    fireEvent.click(info)
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.click(info)
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('壊れた保存があるときは、「計画」にも知らせを出し、「自分の数字で試す」は 2 回押しで前の保存を消す', () => {
@@ -308,27 +344,27 @@ describe('計画（T6）', () => {
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
     expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).toBe('{壊れた')
     fireEvent.click(screen.getByRole('button', { name: '前の保存データを消して始める' }))
-    expect(goalKinds()).toEqual(['childCost', 'childCost'])
+    expect(goalKinds()).toEqual(['childCost'])
     expect(screen.queryByText('見本')).toBeNull()
   })
 
-  it('見本の世帯に戻す（T23）：見本のあいだは出ず、自分の計画では目標のページの下で 2 回押しで保存を消して「結果」の見本に戻り、開き直しても見本のまま', () => {
+  it('入力を消して見本に戻す（T23）：見本のあいだは出ず、自分の計画では目標のページの下で 2 回押しで保存を消して「結果」の見本に戻り、開き直しても見本のまま', () => {
     window.location.hash = '#/plan/goals'
     render(<AppRouter />)
-    expect(screen.queryByRole('button', { name: '見本の世帯に戻す' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '入力を消して見本に戻す' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
     showSection('暮らし')
     fireEvent.change(field('生活費'), { target: { value: '31' } })
     expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).not.toBeNull()
     // 目標のページのいちばん下にだけ出す
-    expect(screen.queryByRole('button', { name: '見本の世帯に戻す' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '入力を消して見本に戻す' })).toBeNull()
     showSection('目標')
 
     // 1 回目は確かめの言葉に変わるだけで、何も消さない
-    fireEvent.click(screen.getByRole('button', { name: '見本の世帯に戻す' }))
-    expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '入力を消して見本に戻す' }))
+    expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '本当に消して戻す' }))
 
     expect(localStorage.getItem(PLAN_STORAGE_V2_KEY)).toBeNull()
     expect(window.location.hash).toBe('#/')
@@ -353,8 +389,8 @@ describe('計画（T6）', () => {
       const before = localStorage.getItem(PLAN_STORAGE_V2_KEY)
 
       showSection('目標')
-      fireEvent.click(screen.getByRole('button', { name: '見本の世帯に戻す' }))
       fireEvent.click(screen.getByRole('button', { name: '入力を消して見本に戻す' }))
+      fireEvent.click(screen.getByRole('button', { name: '本当に消して戻す' }))
 
       expect(screen.getByRole('alert').textContent).toContain('見本に戻していません')
       expect(window.location.hash).toBe('#/plan/goals')
@@ -379,7 +415,7 @@ describe('計画（T6）', () => {
     showSection('暮らし')
     expect(field('市区町村').value).toBe('')
     expect(screen.queryByText('一覧に無いコード')).toBeNull()
-    expect(screen.getByText('空のままでも、おおよその額で計算します')).toBeTruthy()
+    expect(screen.getByText('税金の計算に使います。空のままでも計算できます')).toBeTruthy()
 
     fireEvent.focus(field('市区町村'))
     fireEvent.blur(field('市区町村'))
@@ -483,10 +519,11 @@ describe('4 つの区分と案内（T21）', () => {
     expect(window.location.hash).toBe('#/plan/family')
     expect(storedGuide()).toEqual({ done: [] })
     const title = screen.getByRole('heading', { level: 1 })
-    expect(title.textContent).toBe('家族の生まれ年')
+    expect(title.textContent).toBe('家族構成')
     // 題へフォーカスが移る（読み上げが新しい題を読む）
     expect(document.activeElement).toBe(title)
-    expect(screen.getByText('薄い数字は仮の値です。自由に変更できます。')).toBeTruthy()
+    // 仮の値の注は出さない（D64）
+    expect(screen.queryByText(/薄い数字は仮の値/)).toBeNull()
     expect(
       screen.getByText('入力した数字はこのブラウザに保存されます。外へは送りません。'),
     ).toBeTruthy()
@@ -502,7 +539,15 @@ describe('4 つの区分と案内（T21）', () => {
     expect(window.location.hash).toBe('#/plan/income')
     expect(storedGuide()).toEqual({ done: ['family'] })
     expect(navTexts()).toEqual(['1 家族✓済み', '2 収入', '3 暮らし', '4 目標'])
-    expect(screen.getByText('年収は、税金や社会保険料が引かれる前の金額です。')).toBeTruthy()
+    // 年収の補足は、項目名の横の「i」を押すと出る。もう一度押すと消える（D64）
+    const info = screen.getAllByRole('button', { name: '年収（額面）の説明' })[0] as HTMLElement
+    expect(screen.queryByText(/税金や社会保険料が引かれる前の金額です/)).toBeNull()
+    fireEvent.click(info)
+    expect(screen.getByText(/税金や社会保険料が引かれる前の金額です/)).toBeTruthy()
+    fireEvent.click(info)
+    expect(screen.queryByText(/税金や社会保険料が引かれる前の金額です/)).toBeNull()
+    // 保存の注は家族だけに出す
+    expect(screen.queryByText(/このブラウザに保存されます/)).toBeNull()
     // 収入の小見出しは「本人」「パートナー」。ここには「外す」を置かない
     expect(screen.getByRole('heading', { name: '本人' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'パートナー' })).toBeTruthy()
@@ -517,8 +562,6 @@ describe('4 つの区分と案内（T21）', () => {
     expect(window.location.hash).toBe('#/plan/goals')
     expect(storedGuide()).toEqual({ done: ['family', 'income', 'living'] })
     expect(screen.getByText('金額や時期は、あとから何度でも直せます。')).toBeTruthy()
-    // 目標の区分には仮の値の注を出さない
-    expect(screen.queryByText('薄い数字は仮の値です。自由に変更できます。')).toBeNull()
 
     // 自分で足した目標が無いあいだは線の「目標はあとで追加」。足すと「必要な年収を見る」
     expect(screen.getByRole('button', { name: '目標はあとで追加' })).toBeTruthy()
@@ -536,7 +579,6 @@ describe('4 つの区分と案内（T21）', () => {
     fireEvent.click(screen.getByRole('link', { name: '計画' }))
     expect(window.location.hash).toBe('#/plan/family')
     expect(navTexts()).toEqual(['1 家族', '2 収入', '3 暮らし', '4 目標'])
-    expect(screen.queryByText('薄い数字は仮の値です。自由に変更できます。')).toBeNull()
     expect(
       screen.queryByText('入力した数字はこのブラウザに保存されます。外へは送りません。'),
     ).toBeNull()
@@ -623,9 +665,9 @@ describe('4 つの区分と案内（T21）', () => {
     if (selfFold === undefined) throw new Error('収入の畳みが無い')
     expect(selfFold.open).toBe(false)
     fireEvent.click(selfFold.querySelector('summary') as Element)
-    fireEvent.click(within(selfFold).getByRole('button', { name: '今後の年収を追加' }))
-    fireEvent.click(within(selfFold).getByRole('button', { name: '今後の年収を追加' }))
-    const years = within(selfFold).getAllByLabelText<HTMLInputElement>(/^この年から/)
+    fireEvent.click(within(selfFold).getByRole('button', { name: '年収が変わる予定を追加' }))
+    fireEvent.click(within(selfFold).getByRole('button', { name: '年収が変わる予定を追加' }))
+    const years = within(selfFold).getAllByLabelText<HTMLInputElement>(/^変わる年/)
     const [first, second] = years
     if (first === undefined || second === undefined) throw new Error('見込みの行が 2 つ無い')
     fireEvent.change(second, { target: { value: first.value } })
@@ -701,11 +743,11 @@ describe('目標を 1 つずつ聞く画面（T46・D55）', () => {
     fireEvent.click(button('家'))
     expect(title().textContent).toBe('いつ、いくらの家を買いますか？')
     expect(document.activeElement).toBe(title())
-    // 先に決める 3 つは畳みの外、残りは畳みの中
-    for (const name of ['買う年', '価格', '頭金']) {
+    // 先に決める 4 つは畳みの外、残りは畳みの中（貯めた額は、畳みの中だと気づかれなかった。D61）
+    for (const name of ['買う年', '価格', '頭金', 'すでに貯めた額']) {
       expect(field(name).closest('details')).toBeNull()
     }
-    for (const name of ['ローンの年数', '毎月の維持費', 'すでに貯めた額']) {
+    for (const name of ['ローンの年数', '毎月の維持費']) {
       expect(field(name).closest('details')?.open).toBe(false)
     }
     // ほかの目標・最後のボタンは出さない
@@ -727,7 +769,32 @@ describe('目標を 1 つずつ聞く画面（T46・D55）', () => {
     expect(button('必要な年収を見る')).toBeTruthy()
     // 足したカードは閉じて入る。続けて足せる
     expect(document.querySelector('details[open]')).toBeNull()
-    expect(screen.getByRole('heading', { name: '続けて追加' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '目標を追加' })).toBeTruthy()
+  })
+
+  it.each([
+    ['家', undefined],
+    ['車', undefined],
+    ['大学資金（1人目）', undefined],
+    ['老後資金', undefined],
+    ['そのほか', '一度きり'],
+  ])('%s：すでに貯めた額を、畳みを開かずに入れられる（D61）', (name, variant) => {
+    openGoals()
+    fireEvent.click(button(name))
+    if (variant !== undefined) fireEvent.click(screen.getByRole('radio', { name: variant }))
+    expect(field('すでに貯めた額').closest('details')).toBeNull()
+  })
+
+  it('家のすでに貯めた額には、頭金と諸費用を合わせた今の額を添える（D61）', () => {
+    openGoals()
+    fireEvent.click(button('家'))
+    fireEvent.change(field('価格'), { target: { value: '5000' } })
+    fireEvent.change(field('頭金'), { target: { value: '300' } })
+    // 諸費用は価格の 6%（300 万円）
+    expect(screen.getByText(/^頭金と諸費用を合わせた600万円のうち/)).toBeTruthy()
+    // 端数を丸めない（丸めて減った額をそのまま入れると、足りない扱いになる）
+    fireEvent.change(field('価格'), { target: { value: '4999' } })
+    expect(screen.getByText(/^頭金と諸費用を合わせた599\.94万円のうち/)).toBeTruthy()
   })
 
   it('「戻る」とほかのタブでは計画に入らない。書きかけは、もう一度開くと残っている', () => {
@@ -1078,6 +1145,8 @@ describe('子どもの費用のカード（T9）', () => {
   it('自分の数字で試す → 子の数だけカードがある → 高校を私立にすると帯と「結果」が変わる → 子どもを足すとカードが増え、外すと消える → 開き直しても残る', () => {
     render(<AppRouter />)
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
+    expect(storedChildCosts().map((g) => g.childId)).toEqual(['child-1'])
+    addSecondChild()
     expect(storedChildCosts().map((g) => g.childId)).toEqual(['child-1', 'child-2'])
     showSection('目標')
     const before = evaluatePlan(openPlanSession(localStorage, todayYearMonth(new Date())).plan)
@@ -1136,10 +1205,7 @@ describe('子どもの費用のカード（T9）', () => {
     expect(screen.getByText('子どもの費用（3人目）')).toBeTruthy()
 
     showSection('家族')
-    fireEvent.click(within(familyPage()).getByRole('button', { name: '1 人目の子どもを外す' }))
-    fireEvent.click(
-      within(familyPage()).getByRole('button', { name: '1 人目の子どもを本当に外す' }),
-    )
+    fireEvent.click(within(familyPage()).getByRole('button', { name: '1人目の子どもを外す' }))
     expect(storedChildCosts().map((g) => g.childId)).toEqual(['child-2', 'child-3'])
     // 外した子のカードの印は残らない。残った子のカードの印は残る
     expect(stored().touched.some((key) => key.startsWith('goals.childcost-child-1'))).toBe(false)
@@ -1211,18 +1277,68 @@ describe('目標の重さ（T11）', () => {
       .toSorted((a, b) => Number(isChildCost(a.goalId)) - Number(isChildCost(b.goalId)))
       .map((impact) => {
         const text = impactText(impact)
-        return text === null ? null : `${text.lead} ${text.amount ?? ''}${text.tail}`
+        return text === null
+          ? null
+          : `${text.lead}${text.amount === null ? '' : ` ${text.amount}`}${text.tail}`
       })
     expect([...weights().values()]).toEqual(expected)
     // 外すと上がるカード（大学資金は扶養に効く）と、いちばん高い段に関わらないカードがある
     expect([...weights().values()].some((text) => text.endsWith('上がる'))).toBe(true)
     expect([...weights().values()].some((text) => text.includes('変わらない'))).toBe(true)
 
-    // 基準は節の頭に 1 回だけ。「結果」のいちばん高い段と同じ数字
-    const peak =
-      screen.getByText(/^必要な年収（ピーク時）/, { selector: '.plan__peak' }).textContent ?? ''
+    // 基準は並びの上に 1 回だけ。どの並びの中にも入れない（1 つの並びの額に読まれるため。D63）
+    expect(document.querySelectorAll('.plan__peak')).toHaveLength(1)
+    expect(document.querySelector('.plan__section .plan__peak')).toBeNull()
+    // 「結果」のいちばん高い段と同じ数字
+    const peak = document.querySelector('.plan__peak')?.textContent ?? ''
     fireEvent.click(screen.getByRole('link', { name: '結果' }))
-    expect(peak).toBe(`必要な年収（ピーク時） ${manNumber(highestStepOnScreen() * 10000)}万円`)
+    expect(peak).toMatch(/ピークの \d{4}(〜\d{4})?年$/)
+    expect(peak).toContain(
+      `全部かなえるのに必要な年収（家族の合計）${manNumber(highestStepOnScreen() * 10000)}万円`,
+    )
+  })
+
+  it('目標が子どもの費用だけでも、必要な年収は「子どもの費用」の並びの外に出る（D63）', () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    expect(screen.getByRole('heading', { name: '子どもの費用' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '目標' })).toBeNull()
+    const peak = document.querySelector('.plan__peak')
+    expect(peak?.textContent).toMatch(
+      /^仮の数字で計算しています今の暮らしに必要な年収（家族の合計）[\d,]+万円ピークの /,
+    )
+    expect(peak?.closest('.plan__section')).toBeNull()
+    // 年収・生活費・家賃が仮の数字のままなので「仮」の印が付く（D56）
+    expect(peak?.classList.contains('is-tentative')).toBe(true)
+  })
+
+  it('階段の終わりより後の目標があるあいだも「全部かなえるのに」と言わない（D63）', async () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    addGoal('家', 'この家を追加')
+    const label = () => document.querySelector('.plan__peak-label')?.textContent ?? ''
+    expect(label()).toContain('全部かなえるのに')
+    const year = within(openCard()).getByLabelText(/^買う年/)
+    fireEvent.change(year, { target: { value: '2075' } })
+    fireEvent.blur(year)
+    await waitFor(() => expect(label()).not.toContain('全部'), { timeout: 20000 })
+    expect(label()).toContain('必要な年収（家族の合計）')
+  })
+
+  it('計算から外した目標があるあいだは「全部かなえるのに」と言わない（D63）', async () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    const label = () => document.querySelector('.plan__peak-label')?.textContent ?? ''
+    // 自分で足した目標が無いあいだは、今の暮らしに必要な年収（D64）
+    expect(label()).toContain('今の暮らしに')
+    addGoal('家', 'この家を追加')
+    expect(label()).toContain('全部かなえるのに')
+    fireEvent.click(within(openCard()).getByRole('checkbox', { name: '計算に含める' }))
+    await waitFor(() => expect(label()).not.toContain('全部'), { timeout: 20000 })
+    expect(label()).toContain('必要な年収（家族の合計）')
   })
 
   it('自分の数字で試す → 家を追加 → 見出しに重さが出る → オフにすると「結果」のいちばん高い段が、出ていた数字のぶんだけ下がる → 開き直しても同じ', async () => {
@@ -1231,7 +1347,7 @@ describe('目標の重さ（T11）', () => {
     showSection('目標')
     addGoal('家', 'この家を追加')
     const card = openCard()
-    await waitFor(() => expect(weightIn(card)).toMatch(/^外すと [\d,]+万円下がる$/), {
+    await waitFor(() => expect(weightIn(card)).toMatch(/^外すと、必要な年収が [\d,]+万円下がる$/), {
       timeout: 20000,
     })
     const shown = Number(/([\d,]+)万円/.exec(weightIn(card))?.[1]?.replace(/,/g, ''))
@@ -1247,7 +1363,10 @@ describe('目標の重さ（T11）', () => {
     fireEvent.click(within(homeCard).getByRole('checkbox', { name: '計算に含める' }))
     // オフにしたカードは「入れると」で、同じ数字の逆向きが出る
     await waitFor(
-      () => expect(weightIn(homeCard)).toBe(`入れると ${manNumber(shown * 10000)}万円上がる`),
+      () =>
+        expect(weightIn(homeCard)).toBe(
+          `入れると、必要な年収が ${manNumber(shown * 10000)}万円上がる`,
+        ),
       { timeout: 20000 },
     )
 
@@ -1317,20 +1436,44 @@ describe('大学資金・老後資金のカード（T10）', () => {
     return result.evaluation.bands.filter((band) => band.label === label)
   }
 
+  it('NISA の上限の知らせの「貯め方を変える」を押すと、閉じていた「貯め方」が開いて、選んである所へ移る。預金にすると知らせが消える（T58）', () => {
+    render(<AppRouter />)
+    startOwnFinished()
+    showSection('目標')
+    addGoal('大学資金（1人目）', '大学資金（1人目）を追加')
+    const card = openCard()
+    fireEvent.change(within(card).getByLabelText(/^目標額/), { target: { value: '9000' } })
+    expect(within(card).getAllByText(/^NISA に入れられるのは年 60万円/)).toHaveLength(1)
+    const nisa = within(card).getByRole('radio', { name: 'NISA', hidden: true })
+    const fold = nisa.closest('details')
+    expect(fold?.open).toBe(false)
+
+    fireEvent.click(within(card).getByRole('button', { name: '貯め方を変える' }))
+    expect(fold?.open).toBe(true)
+    expect(document.activeElement).toBe(nisa)
+
+    fireEvent.click(within(card).getByRole('radio', { name: '預金', hidden: true }))
+    expect(within(card).queryByRole('button', { name: '貯め方を変える' })).toBeNull()
+    expect(within(card).queryByText(/NISA に入れられるのは/)).toBeNull()
+  })
+
   it('自分の数字で試す → 大学資金を追加 → 目標額を変えると月額と到達額が変わる → 児童手当を回さないと子どもの費用に児童手当が出て月額が増える → 「結果」が変わり、開き直しても残る', () => {
     render(<AppRouter />)
     startOwnFinished()
+    addSecondChild()
+    // 児童手当の額が途中で変わらない年にする（帯が 1 本になる）
+    fireEvent.change(field('2人目の子どもの生まれ年'), { target: { value: '2012' } })
     const before = evaluatePlan(openPlanSession(localStorage, todayYearMonth(new Date())).plan)
     if (!before.ok) throw new Error(before.message)
     showSection('目標')
     // 回す前は、子どもの費用のカードが児童手当を収入の帯で出している
     expect(bandsNamed('児童手当（2人目）').map((band) => band.kind)).toEqual(['income'])
 
-    addGoal('大学（2人目）', '大学（2人目）を追加')
+    addGoal('大学資金（2人目）', '大学資金（2人目）を追加')
     expect(storedUniversity().map((g) => g.childId)).toEqual(['child-2'])
     // 足したら、ボタンはその子の分が消える（子ごとに 1 枚）
-    expect(screen.queryByRole('button', { name: '大学（2人目）' })).toBeNull()
-    expect(screen.getByRole('button', { name: '大学（1人目）' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '大学資金（2人目）' })).toBeNull()
+    expect(screen.getByRole('button', { name: '大学資金（1人目）' })).toBeTruthy()
 
     const card = openCard()
     const summary = () => card.querySelector('summary')?.textContent ?? ''
@@ -1351,7 +1494,7 @@ describe('大学資金・老後資金のカード（T10）', () => {
 
     fireEvent.click(
       within(within(card).getByRole('radiogroup', { name: /^児童手当/ })).getByRole('radio', {
-        name: '回さない',
+        name: '使わない',
       }),
     )
     expect(storedUniversity()[0]?.allocateChildAllowance).toBe(false)
@@ -1380,8 +1523,7 @@ describe('大学資金・老後資金のカード（T10）', () => {
     // 子を外すと、その子の大学資金のカードも消える
     showSection('家族')
     const family = familyPage()
-    fireEvent.click(within(family).getByRole('button', { name: '2 人目の子どもを外す' }))
-    fireEvent.click(within(family).getByRole('button', { name: '2 人目の子どもを本当に外す' }))
+    fireEvent.click(within(family).getByRole('button', { name: '2人目の子どもを外す' }))
     expect(storedUniversity()).toEqual([])
     expect(stored().touched.some((key) => key.startsWith('goals.goal-1'))).toBe(false)
   })
@@ -1399,8 +1541,9 @@ describe('大学資金・老後資金のカード（T10）', () => {
   it('大学資金を足すと私立理系で入る → 私立文系・国立を選ぶと目標額と月の積立が替わり、保存される（D37）', () => {
     render(<AppRouter />)
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
+    addSecondChild()
     showSection('目標')
-    addGoal('大学（2人目）', '大学（2人目）を追加')
+    addGoal('大学資金（2人目）', '大学資金（2人目）を追加')
     const card = openCard()
 
     // 足した直後は私立理系。選択肢に額が添えてある
@@ -1449,8 +1592,9 @@ describe('大学資金・老後資金のカード（T10）', () => {
   it('進路を持たない前の保存の大学資金のカードは、どれも選ばずに開き、目標額はそのまま。選んだときに初めて替わる', () => {
     render(<AppRouter />)
     fireEvent.click(screen.getByRole('button', { name: '自分の数字で試す' }))
+    addSecondChild()
     showSection('目標')
-    addGoal('大学（2人目）', '大学（2人目）を追加')
+    addGoal('大学資金（2人目）', '大学資金（2人目）を追加')
     // 保存を T10 のころの形（進路なし・目標額 418 万円）に書き換えて、開き直す
     const raw = JSON.parse(localStorage.getItem(PLAN_STORAGE_V2_KEY) ?? '{}') as {
       plan: { goals: { kind: string; course?: string; targetAmount: number }[] }
